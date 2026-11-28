@@ -4,7 +4,7 @@ local M, current = {}, nil
 local function private_buffer()
   local buf = api.nvim_create_buf(false, true)
   local bo = vim.bo[buf]
-  bo.buftype, bo.bufhidden = 'nofile', 'wipe'
+  bo.buftype, bo.bufhidden = "nofile", "wipe"
   bo.swapfile, bo.undofile, bo.modeline = false, false, false
   bo.undolevels = -1
   return buf
@@ -15,11 +15,11 @@ local function map(buf, mode, key, callback, desc)
 end
 
 local function policy(history)
-  return history and 'あとから読める · 直近7日・最大200件' or 'その場だけ · 履歴なし'
+  return history and "あとから読める · 直近7日・最大200件" or "その場だけ · 履歴なし"
 end
 
 local function line(text)
-  return (text:gsub('%c', ' '))
+  return (text:gsub("%c", " "))
 end
 
 local function render(s)
@@ -35,12 +35,12 @@ local function render(s)
     end
   end
   local state = s.state
-  add('  engawa  /  縁側')
-  add('  ' .. line(s.offline or (state and state.status) or 'ローカルノードを起動中…'))
+  add("  engawa  /  縁側")
+  add("  " .. line(s.offline or (state and state.status) or "ローカルノードを起動中…"))
   if s.error then
-    add('  ! ' .. line(s.error))
+    add("  ! " .. line(s.error))
   end
-  add('')
+  add("")
   if state and state.room then
     local room
     for _, value in ipairs(state.rooms) do
@@ -49,29 +49,33 @@ local function render(s)
         break
       end
     end
-    add(room and ('  #' .. line(room.name) .. '  /  ' .. policy(room.history)) or '  現在の部屋')
-    add('  i 発言を書く   x 自分の発言を取り消す   b 退室   q 閉じる')
-    add('')
-    add('  この端末に届いた発言')
+    add(room and ("  #" .. line(room.name) .. "  /  " .. policy(room.history)) or "  現在の部屋")
+    add("  i 発言を書く   x 自分の発言を取り消す   b 退室   q 閉じる")
+    add("")
+    add("  この端末に届いた発言")
     if #state.messages == 0 then
-      add('  まだ発言は届いていません。')
+      add("  まだ発言は届いていません。")
     end
     for _, message in ipairs(state.messages) do
-      local author = message.mine and '自分' or line(message.author or '匿名')
-      for i, part in ipairs(vim.split(message.text, '\n', { plain = true })) do
-        local prefix = i == 1 and ('  ' .. author .. ' │ ') or '       │ '
-        add(prefix .. line(part), message, message.id .. ':' .. i)
+      local author = message.mine and "自分" or line(message.author or "匿名")
+      for i, part in ipairs(vim.split(message.text, "\n", { plain = true })) do
+        local prefix = i == 1 and ("  " .. author .. " │ ") or "       │ "
+        add(prefix .. line(part), message, message.id .. ":" .. i)
       end
     end
   else
-    add('  公開ロビー  /  履歴の設定を見て部屋を選んでください。')
-    add('  <Enter> 入室   c 部屋を作る   q 閉じる')
-    add('')
+    add("  公開ロビー  /  履歴の設定を見て部屋を選んでください。")
+    add("  <Enter> 入室   c 部屋を作る   q 閉じる")
+    add("")
     if state and #state.rooms == 0 then
-      add('  まだ部屋は見つかっていません。c で新しく作れます。')
+      add("  まだ部屋は見つかっていません。c で新しく作れます。")
     end
     for _, room in ipairs(state and state.rooms or {}) do
-      add('  #' .. line(room.name) .. '  /  ' .. policy(room.history) .. (room.active and '  /  最近活動あり' or ''), room, room.id)
+      add(
+        "  #" .. line(room.name) .. "  /  " .. policy(room.history) .. (room.active and "  /  最近活動あり" or ""),
+        room,
+        room.id
+      )
     end
   end
 
@@ -107,7 +111,7 @@ end
 local function close_draft(buf)
   if api.nvim_buf_is_valid(buf) then
     if api.nvim_get_current_buf() == buf then
-      vim.cmd('stopinsert')
+      vim.cmd("stopinsert")
     end
     api.nvim_buf_delete(buf, { force = true })
   end
@@ -118,7 +122,7 @@ local function refresh(s)
   end
   local epoch = s.epoch
   s.reading = true
-  s.client.request('state', nil, function(err, state)
+  s.client.request("state", nil, function(err, state)
     if current ~= s then
       return
     end
@@ -159,7 +163,6 @@ local function act(s, op, data, done)
   end)
 end
 
-
 local function draft(s, title, submit, multiline)
   if current ~= s then
     return
@@ -175,11 +178,19 @@ local function draft(s, title, submit, multiline)
   s.draft = buf
   local width = math.max(1, math.min(64, vim.o.columns - 4))
   local height = math.max(1, math.min(multiline and 4 or 1, vim.o.lines - 5))
-  api.nvim_open_win(buf, true, { relative = 'editor', style = 'minimal', border = 'rounded', title = title,
-    width = width, height = height, row = math.floor((vim.o.lines - height) / 2) - 1, col = math.floor((vim.o.columns - width) / 2) - 1 })
+  api.nvim_open_win(buf, true, {
+    relative = "editor",
+    style = "minimal",
+    border = "rounded",
+    title = title,
+    width = width,
+    height = height,
+    row = math.floor((vim.o.lines - height) / 2) - 1,
+    col = math.floor((vim.o.columns - width) / 2) - 1,
+  })
   local function accept()
-    local text = table.concat(api.nvim_buf_get_lines(buf, 0, -1, false), multiline and '\n' or ' ')
-    if text:find('%S') then
+    local text = table.concat(api.nvim_buf_get_lines(buf, 0, -1, false), multiline and "\n" or " ")
+    if text:find("%S") then
       local tick = api.nvim_buf_get_changedtick(buf)
       submit(text, function()
         if api.nvim_buf_is_valid(buf) and api.nvim_buf_get_changedtick(buf) == tick then
@@ -188,12 +199,14 @@ local function draft(s, title, submit, multiline)
       end)
     end
   end
-  map(buf, { 'n', 'i' }, '<CR>', accept, '確定する')
+  map(buf, { "n", "i" }, "<CR>", accept, "確定する")
   if multiline then
-    map(buf, 'i', '<C-j>', '<CR>', '改行する')
+    map(buf, "i", "<C-j>", "<CR>", "改行する")
   end
-  map(buf, 'n', 'q', function() close_draft(buf) end, '下書きを捨てる')
-  vim.cmd('startinsert')
+  map(buf, "n", "q", function()
+    close_draft(buf)
+  end, "下書きを捨てる")
+  vim.cmd("startinsert")
 end
 
 local function cleanup(s)
@@ -209,7 +222,9 @@ local function cleanup(s)
   end
   if s.draft then
     -- BufWipeout disallows switching buffers inside its handler.
-    vim.schedule(function() close_draft(s.draft) end)
+    vim.schedule(function()
+      close_draft(s.draft)
+    end)
   end
   api.nvim_del_augroup_by_id(s.group)
 end
@@ -223,65 +238,86 @@ function M.open()
     return
   end
   local buf = private_buffer()
-  vim.cmd('botright split')
+  vim.cmd("botright split")
   api.nvim_win_set_buf(0, buf)
   local wo = vim.wo
   wo.number, wo.relativenumber, wo.spell = false, false, false
   wo.wrap, wo.linebreak, wo.cursorline = true, true, true
-  wo.signcolumn, wo.foldmethod, wo.foldenable = 'no', 'manual', false
-  local s = { buf = buf, rows = { '' }, targets = {}, epoch = 0, group = api.nvim_create_augroup('EngawaSession', { clear = true }) }
+  wo.signcolumn, wo.foldmethod, wo.foldenable = "no", "manual", false
+  local s = {
+    buf = buf,
+    rows = { "" },
+    targets = {},
+    epoch = 0,
+    group = api.nvim_create_augroup("EngawaSession", { clear = true }),
+  }
   current = s
-  api.nvim_create_autocmd('BufWipeout', { group = s.group, buffer = buf, callback = function() cleanup(s) end })
-  api.nvim_create_autocmd('VimLeavePre', { group = s.group, callback = function() cleanup(s) end })
-  map(buf, 'n', 'q', function()
+  api.nvim_create_autocmd("BufWipeout", {
+    group = s.group,
+    buffer = buf,
+    callback = function()
+      cleanup(s)
+    end,
+  })
+  api.nvim_create_autocmd("VimLeavePre", {
+    group = s.group,
+    callback = function()
+      cleanup(s)
+    end,
+  })
+  map(buf, "n", "q", function()
     local ok = pcall(api.nvim_win_close, 0, false)
     if not ok then
       api.nvim_buf_delete(buf, { force = true })
     end
-  end, '縁側を閉じる')
-  map(buf, 'n', '<CR>', function()
+  end, "縁側を閉じる")
+  map(buf, "n", "<CR>", function()
     local t = s.targets[api.nvim_win_get_cursor(0)[1]]
     if t and not s.state.room then
-      act(s, 'join', { id = t.item.id })
+      act(s, "join", { id = t.item.id })
     end
-  end, '選んだ部屋に入る')
-  map(buf, 'n', 'c', function()
+  end, "選んだ部屋に入る")
+  map(buf, "n", "c", function()
     if not s.synced or s.state.room then
       return
     end
-    vim.ui.select({ false, true }, { prompt = '部屋の履歴（変更不可）', format_item = policy }, function(history)
-      if history == nil or current ~= s or s.state.room then
-        return
-      end
-      draft(s, ' 部屋の名前 · Enter 作成 ', function(name, accepted)
-        if not s.state.room then
-          act(s, 'rooms', { name = vim.trim(name), history = history }, accepted)
+    vim.ui.select(
+      { false, true },
+      { prompt = "部屋の履歴（変更不可）", format_item = policy },
+      function(history)
+        if history == nil or current ~= s or s.state.room then
+          return
         end
-      end, false)
-    end)
-  end, '履歴設定を選んで部屋を作る')
-  map(buf, 'n', 'i', function()
+        draft(s, " 部屋の名前 · Enter 作成 ", function(name, accepted)
+          if not s.state.room then
+            act(s, "rooms", { name = vim.trim(name), history = history }, accepted)
+          end
+        end, false)
+      end
+    )
+  end, "履歴設定を選んで部屋を作る")
+  map(buf, "n", "i", function()
     if not s.synced or not s.state.room then
       return
     end
     local room = s.state.room
-    draft(s, ' 発言 · Enter 送信 / Ctrl-J 改行 ', function(text, accepted)
+    draft(s, " 発言 · Enter 送信 / Ctrl-J 改行 ", function(text, accepted)
       if s.state.room == room then
-        act(s, 'send', { text = text }, accepted)
+        act(s, "send", { text = text }, accepted)
       end
     end, true)
-  end, '発言を書く')
-  map(buf, 'n', 'b', function()
+  end, "発言を書く")
+  map(buf, "n", "b", function()
     if s.state and s.state.room then
-      act(s, 'leave', vim.empty_dict())
+      act(s, "leave", vim.empty_dict())
     end
-  end, '退室してロビーに戻る')
-  map(buf, 'n', 'x', function()
+  end, "退室してロビーに戻る")
+  map(buf, "n", "x", function()
     local t = s.targets[api.nvim_win_get_cursor(0)[1]]
     if t and s.state.room and t.item.mine then
-      act(s, 'retract', { id = t.item.id })
+      act(s, "retract", { id = t.item.id })
     end
-  end, '自分の発言を取り消す')
+  end, "自分の発言を取り消す")
   render(s)
   local function failure(err)
     if current == s then
@@ -289,15 +325,19 @@ function M.open()
       render(s)
     end
   end
-  local client, err = require('engawa.client').start(function()
+  local client, err = require("engawa.client").start(function()
     s.ready = true
-    vim.schedule(function() refresh(s) end)
+    vim.schedule(function()
+      refresh(s)
+    end)
   end, failure)
   s.client = client
   if err then
     failure(err)
   else
-    s.timer = vim.fn.timer_start(1500, function() refresh(s) end, { ['repeat'] = -1 })
+    s.timer = vim.fn.timer_start(1500, function()
+      refresh(s)
+    end, { ["repeat"] = -1 })
   end
 end
 

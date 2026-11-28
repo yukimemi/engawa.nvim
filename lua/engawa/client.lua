@@ -1,36 +1,40 @@
 local M = {}
 
 local function quote(value)
-  return '"' .. value:gsub('\\', '\\\\'):gsub('"', '\\"'):gsub('\r', '\\r'):gsub('\n', '\\n'):gsub('\t', '\\t') .. '"'
+  return '"' .. value:gsub("\\", "\\\\"):gsub('"', '\\"'):gsub("\r", "\\r"):gsub("\n", "\\n"):gsub("\t", "\\t") .. '"'
 end
 
 local function loopback(url)
-  return type(url) == 'string' and (url:match('^http://127%.0%.0%.1:%d+$')
-    or url:match('^http://localhost:%d+$') or url:match('^http://%[::1%]:%d+$'))
+  return type(url) == "string"
+    and (
+      url:match("^http://127%.0%.0%.1:%d+$")
+      or url:match("^http://localhost:%d+$")
+      or url:match("^http://%[::1%]:%d+$")
+    )
 end
 
 function M.start(ready, failure)
-  local command = vim.g.engawa_command or 'engawa'
-  if type(command) ~= 'string' or vim.fn.executable(command) ~= 1 then
-    return nil, 'engawa が見つかりません。PATH または g:engawa_command を確認してください。'
+  local command = vim.g.engawa_command or "engawa"
+  if type(command) ~= "string" or vim.fn.executable(command) ~= 1 then
+    return nil, "engawa が見つかりません。PATH または g:engawa_command を確認してください。"
   end
-  if vim.fn.executable('curl') ~= 1 then
-    return nil, 'curl が PATH に見つかりません。'
+  if vim.fn.executable("curl") ~= 1 then
+    return nil, "curl が PATH に見つかりません。"
   end
 
   local client, requests = {}, {}
   local job, url, token
-  local partial, closed = '', false
+  local partial, closed = "", false
   function client.close()
     if closed then
       return
     end
-    closed, url, token, partial = true, nil, nil, ''
+    closed, url, token, partial = true, nil, nil, ""
     for process in pairs(requests) do
       pcall(process.kill, process, 15)
     end
     if job and job > 0 then
-      pcall(vim.fn.chanclose, job, 'stdin')
+      pcall(vim.fn.chanclose, job, "stdin")
     end
   end
 
@@ -42,20 +46,26 @@ function M.start(ready, failure)
   end
 
   local ok
-  ok, job = pcall(vim.fn.jobstart, { command, 'serve', '--stdio' }, {
+  ok, job = pcall(vim.fn.jobstart, { command, "serve", "--stdio" }, {
     on_stdout = function(_, data)
-      if closed or url or not data or (#data == 1 and data[1] == '') then
+      if closed or url or not data or (#data == 1 and data[1] == "") then
         return
       end
       partial = partial .. data[1]
       if #partial > 8192 then
-        failed('engawa の起動情報が長すぎます。')
+        failed("engawa の起動情報が長すぎます。")
       elseif #data > 1 then
         local valid, info = pcall(vim.json.decode, partial)
-        partial = ''
-        if not valid or type(info) ~= 'table' or not loopback(info.url) or type(info.token) ~= 'string'
-          or info.token == '' or info.token:find('[%s%c]') then
-          failed('engawa が有効なローカル接続情報を返しませんでした。')
+        partial = ""
+        if
+          not valid
+          or type(info) ~= "table"
+          or not loopback(info.url)
+          or type(info.token) ~= "string"
+          or info.token == ""
+          or info.token:find("[%s%c]")
+        then
+          failed("engawa が有効なローカル接続情報を返しませんでした。")
           return
         end
         url, token = info.url, info.token
@@ -63,51 +73,77 @@ function M.start(ready, failure)
       end
     end,
     on_exit = function(_, code)
-      failed(('engawa が終了しました (exit %d)。q で閉じて :Engawa で開き直してください。'):format(code))
+      failed(
+        ("engawa が終了しました (exit %d)。q で閉じて :Engawa で開き直してください。"):format(
+          code
+        )
+      )
     end,
   })
   if not ok or job <= 0 then
-    return nil, 'engawa serve --stdio を起動できませんでした。'
+    return nil, "engawa serve --stdio を起動できませんでした。"
   end
 
   function client.request(op, data, callback)
     if closed or not url then
-      callback('engawa に接続していません。')
+      callback("engawa に接続していません。")
       return
     end
     -- Both Authorization and the JSON body go through stdin, not argv or a temporary file.
-    local config = 'header = ' .. quote('Authorization: Bearer ' .. token) .. '\n'
+    local config = "header = " .. quote("Authorization: Bearer " .. token) .. "\n"
     if data then
-      config = config .. 'header = "Content-Type: application/json"\ndata-binary = ' .. quote(vim.json.encode(data)) .. '\n'
+      config = config
+        .. 'header = "Content-Type: application/json"\ndata-binary = '
+        .. quote(vim.json.encode(data))
+        .. "\n"
     end
-    local args = { 'curl', '-q', '--silent', '--max-time', '5', '--noproxy', '*', '--proto', '=http',
-      '--config', '-', '--write-out', '\\n%{http_code}', url .. '/api/' .. op }
+    local args = {
+      "curl",
+      "-q",
+      "--silent",
+      "--max-time",
+      "5",
+      "--noproxy",
+      "*",
+      "--proto",
+      "=http",
+      "--config",
+      "-",
+      "--write-out",
+      "\\n%{http_code}",
+      url .. "/api/" .. op,
+    }
     local process
-    ok, process = pcall(vim.system, args, { stdin = config, text = true }, vim.schedule_wrap(function(result)
-      requests[process] = nil
-      if closed then
-        return
-      end
-      local body, status = (result.stdout or ''):match('^(.*)\n(%d%d%d)$')
-      if result.code ~= 0 or not status then
-        callback('ローカル API に接続できませんでした。')
-      elseif not status:match('^2') then
-        callback(body ~= '' and body or ('HTTP ' .. status))
-      elseif data then
-        callback(nil)
-      else
-        local decoded, state = pcall(vim.json.decode, body, { luanil = { object = true } })
-        if decoded and type(state) == 'table' then
-          callback(nil, state)
-        else
-          callback('engawa が有効な状態を返しませんでした。')
+    ok, process = pcall(
+      vim.system,
+      args,
+      { stdin = config, text = true },
+      vim.schedule_wrap(function(result)
+        requests[process] = nil
+        if closed then
+          return
         end
-      end
-    end))
+        local body, status = (result.stdout or ""):match("^(.*)\n(%d%d%d)$")
+        if result.code ~= 0 or not status then
+          callback("ローカル API に接続できませんでした。")
+        elseif not status:match("^2") then
+          callback(body ~= "" and body or ("HTTP " .. status))
+        elseif data then
+          callback(nil)
+        else
+          local decoded, state = pcall(vim.json.decode, body, { luanil = { object = true } })
+          if decoded and type(state) == "table" then
+            callback(nil, state)
+          else
+            callback("engawa が有効な状態を返しませんでした。")
+          end
+        end
+      end)
+    )
     if ok then
       requests[process] = true
     else
-      callback('curl を起動できませんでした。')
+      callback("curl を起動できませんでした。")
     end
   end
   return client
