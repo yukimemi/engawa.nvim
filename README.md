@@ -55,3 +55,18 @@ The lobby and conversation refresh automatically. You can read older lines, edit
 - The room's history policy cannot be changed. Rooms are public, and anonymity here means no account or public real name, not IP anonymity. Withdrawal asks other clients to remove a message; it cannot erase screenshots or copies.
 
 The plugin starts `engawa serve --stdio` for this session and closes its stdin on cleanup. You do not have to run a server first. Requests go to its loopback HTTP address through `curl`, with the bearer token and request body passed via stdin rather than the command line. The chat and draft buffers have swap, undo and modelines disabled; no transcript file is written by the plugin. Other plugins, manual yanks, terminal capture, and your operating system are outside these guarantees.
+
+## Development
+
+Run the dashboard test without a node or network access. CI runs it on stable and nightly Neovim across Linux, macOS, and Windows:
+
+```sh
+git clone --depth=1 https://github.com/nvim-mini/mini.nvim deps/mini.nvim
+nvim -u NONE -l scripts/run_tests.lua tests/engawa/test_dashboard.lua
+```
+
+To exercise the full chat flow, point `ENGAWA_BIN` at a real executable. Leave `ENGAWA_PEER` unset to keep the smoke test off the public lobby:
+
+```sh
+ENGAWA_BIN="$(command -v engawa)" nvim --headless -u NONE -l tests/smoke.lua
+```
