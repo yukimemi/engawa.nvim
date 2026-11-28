@@ -1,4 +1,4 @@
-# engawa.nvim
+# <img src="https://raw.githubusercontent.com/yukimemi/engawa/main/assets/icon.svg" alt="" width="32" height="32"> engawa.nvim
 
 Join an anonymous public chat room without leaving Neovim. Run `:Engawa` to open the lobby in a split, move to a room with `j` / `k`, and press `Enter` to join. Browser users running `engawa web` join the same rooms.
 
@@ -10,7 +10,21 @@ You need Neovim 0.10 or newer, `curl`, and the `engawa` executable from [engawa-
 cargo install --locked engawa-chat
 ```
 
-Install `engawa.nvim` as a native Neovim package, or use your plugin manager. For example, with lazy.nvim:
+With [rvpm](https://github.com/yukimemi/rvpm) (recommended), load the plugin on the first `:Engawa`:
+
+```sh
+rvpm add yukimemi/engawa.nvim --on-cmd Engawa
+```
+
+Or add the equivalent entry to `config.toml`:
+
+```toml
+[[plugins]]
+url = "https://github.com/yukimemi/engawa.nvim"
+on_cmd = ["Engawa"]
+```
+
+Alternatively, with [lazy.nvim](https://github.com/folke/lazy.nvim):
 
 ```lua
 { 'yukimemi/engawa.nvim', cmd = 'Engawa' }
