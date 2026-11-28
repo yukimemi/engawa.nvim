@@ -1,0 +1,43 @@
+# engawa.nvim
+
+Join an anonymous public chat room without leaving Neovim. Run `:Engawa` to open the lobby in a split, move to a room with `j` / `k`, and press `Enter` to join. Browser users running `engawa web` join the same rooms.
+
+## Installation
+
+You need Neovim 0.10 or newer, `curl`, and the `engawa` executable from [engawa-chat](https://crates.io/crates/engawa-chat):
+
+```sh
+cargo install --locked engawa-chat
+```
+
+Install `engawa.nvim` as a native Neovim package, or use your plugin manager. For example, with lazy.nvim:
+
+```lua
+{ 'yukimemi/engawa.nvim', cmd = 'Engawa' }
+```
+
+No `setup()` call is required. By default the plugin looks for `engawa` and `curl` on `PATH`. To select a particular build, set `vim.g.engawa_command` to the path of the executable (not a shell command).
+
+## Controls
+
+| Where | Key | Action |
+| --- | --- | --- |
+| Lobby | `Enter` on a room | Join the room shown on that line. Its history policy appears before you enter. |
+| Lobby | `c` | Choose a history policy, type a room name, and press `Enter` to create and join. |
+| Room | `i` | Open a private scratch buffer in Insert mode to compose a message. |
+| Draft | `Enter` | Send (or create the room), in Insert or Normal mode. |
+| Message draft | `Ctrl-J` in Insert mode | Insert a line break without sending. |
+| Draft | `Esc`, then `q` | Discard the draft. `Esc` alone switches to Normal mode for editing. |
+| Room | `x` on your message | Withdraw it. Other participants' messages cannot be withdrawn by you. |
+| Room | `b` | Leave and return to the lobby. |
+| Lobby or room | `q` | Close the Engawa window. Closing its last view ends the local session. |
+
+The lobby and conversation refresh automatically. You can read older lines, edit a draft, or work in another window without the plugin moving focus. The activity marker indicates recent activity, **not** a live user count. An empty room is still usable: you can join and be its first participant.
+
+## History and privacy
+
+- **その場だけ** (live only): the node keeps received messages in memory while you are in the room; it does not save their text to SQLite.
+- **あとから読める** (retained): participating nodes can keep up to 200 messages per room for up to seven days. Past messages arrive when a peer with that history is available; the displayed list is what your node has received, not a complete archive.
+- The room's history policy cannot be changed. Rooms are public, and anonymity here means no account or public real name, not IP anonymity. Withdrawal asks other clients to remove a message; it cannot erase screenshots or copies.
+
+The plugin starts `engawa serve --stdio` for this session and closes its stdin on cleanup. You do not have to run a server first. Requests go to its loopback HTTP address through `curl`, with the bearer token and request body passed via stdin rather than the command line. The chat and draft buffers have swap, undo and modelines disabled; no transcript file is written by the plugin. Other plugins, manual yanks, terminal capture, and your operating system are outside these guarantees.
