@@ -2,7 +2,7 @@ local T = MiniTest.new_set()
 local api = vim.api
 local eq = MiniTest.expect.equality
 
-T["composer input, layout and prompt lifecycle"] = function()
+local function with_room(test)
   local client = require("engawa.client")
   local start = client.start
   local columns, lines = vim.o.columns, vim.o.lines
@@ -51,11 +51,53 @@ T["composer input, layout and prompt lifecycle"] = function()
     draft = api.nvim_get_current_buf()
     local win = api.nvim_get_current_win()
     eq(draft ~= dashboard, true)
-    eq(api.nvim_win_get_height(win), 4)
+    test({
+      draft = draft,
+      win = win,
+      dashboard = dashboard,
+      keys = keys,
+      resize = resize,
+      sent = sent,
+      renamed = renamed,
+      open_prompt = function(key)
+        keys(key)
+        draft = api.nvim_get_current_buf()
+        vim.cmd("stopinsert")
+      end,
+    })
+  end, debug.traceback)
+  vim.cmd("stopinsert")
+  if draft and api.nvim_buf_is_valid(draft) then
+    api.nvim_buf_delete(draft, { force = true })
+  end
+  if dashboard and api.nvim_buf_is_valid(dashboard) then
+    api.nvim_buf_delete(dashboard, { force = true })
+  end
+  client.start = start
+  resize(columns, lines)
+  assert(ok, err)
+end
+
+T["insert Enter breaks the line; normal Enter sends multiline text"] = function()
+  with_room(function(ctx)
+    local draft, keys, sent = ctx.draft, ctx.keys, ctx.sent
+    eq(vim.fn.maparg("<C-j>", "i", false, true), {})
     vim.cmd("stopinsert")
     keys("i一行目<CR>second<Esc>")
     eq(api.nvim_buf_get_lines(draft, 0, -1, false), { "一行目", "second" })
     eq(sent, {})
+    keys("<CR>")
+    eq(sent, { "一行目\nsecond" })
+    eq(api.nvim_get_current_buf(), ctx.dashboard)
+  end)
+end
+
+T["composer grows with lines and wraps, scrolls at cap and shrinks on deletion"] = function()
+  with_room(function(ctx)
+    local draft, win, keys = ctx.draft, ctx.win, ctx.keys
+    eq(api.nvim_win_get_height(win), 4)
+    vim.cmd("stopinsert")
+    keys("i一行目<CR>second<Esc>")
     keys("Go3<CR>4<CR>5<CR>6<Esc>")
     eq(api.nvim_win_get_height(win), 6)
     keys("ggVGc" .. string.rep("あ", 220) .. "<Esc>")
@@ -69,6 +111,17 @@ T["composer input, layout and prompt lifecycle"] = function()
     keys("G")
     eq(vim.fn.line("w$"), api.nvim_buf_line_count(draft))
     eq(vim.fn.line("w0") > 1, true)
+    keys("ggVGcfirst<CR>second<Esc>")
+    eq(api.nvim_win_get_height(win), 4)
+  end)
+end
+
+T["resize preserves draft, cursor and focus and restores height"] = function()
+  with_room(function(ctx)
+    local draft, win, keys, resize = ctx.draft, ctx.win, ctx.keys, ctx.resize
+    vim.cmd("stopinsert")
+    keys("i" .. string.rep("あ", 220) .. string.rep("<CR>xyz", 30) .. "<Esc>")
+    local height = api.nvim_win_get_height(win)
     local content = api.nvim_buf_get_lines(draft, 0, -1, false)
     local cursor = api.nvim_win_get_cursor(win)
     resize(32, 12)
@@ -79,40 +132,29 @@ T["composer input, layout and prompt lifecycle"] = function()
     eq(api.nvim_win_get_cursor(win), cursor)
     eq(api.nvim_buf_get_lines(draft, 0, -1, false), content)
     resize(100, 40)
-    keys("ggVGcfirst<CR>second<Esc>")
-    eq(api.nvim_win_get_height(win), 4)
-    keys("<CR>")
-    eq(sent, { "first\nsecond" })
-    eq(api.nvim_get_current_buf(), dashboard)
-    keys("i")
-    draft = api.nvim_get_current_buf()
+    eq(api.nvim_win_get_height(win), height)
+    eq(api.nvim_get_current_win(), win)
+    eq(api.nvim_win_get_cursor(win), cursor)
+    eq(api.nvim_buf_get_lines(draft, 0, -1, false), content)
+  end)
+end
+
+T["cancellation and rename prompt confirmation"] = function()
+  with_room(function(ctx)
+    local keys, sent, renamed, dashboard = ctx.keys, ctx.sent, ctx.renamed, ctx.dashboard
     vim.cmd("stopinsert")
     keys("idiscard<Esc>q")
-    eq(sent, { "first\nsecond" })
+    eq(sent, {})
     eq(api.nvim_get_current_buf(), dashboard)
-    keys("R")
-    draft = api.nvim_get_current_buf()
-    vim.cmd("stopinsert")
+    ctx.open_prompt("R")
     keys("ggInew<CR>")
     eq(renamed, { "new" })
     eq(api.nvim_get_current_buf(), dashboard)
-    keys("R")
-    draft = api.nvim_get_current_buf()
-    vim.cmd("stopinsert")
+    ctx.open_prompt("R")
     keys("iagain<Esc><CR>")
     eq(renamed, { "new", "again" })
     eq(api.nvim_get_current_buf(), dashboard)
-  end, debug.traceback)
-  vim.cmd("stopinsert")
-  if draft and api.nvim_buf_is_valid(draft) then
-    api.nvim_buf_delete(draft, { force = true })
-  end
-  if dashboard and api.nvim_buf_is_valid(dashboard) then
-    api.nvim_buf_delete(dashboard, { force = true })
-  end
-  client.start = start
-  resize(columns, lines)
-  assert(ok, err)
+  end)
 end
 
 return T
