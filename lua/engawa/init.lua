@@ -1,7 +1,7 @@
 local api = vim.api
 local i18n = require("engawa.i18n")
 local M, current = {}, nil
-local bind, bind_rules
+local bind, bind_rules, bind_prefs
 
 local function private_buffer()
   local buf = api.nvim_create_buf(false, true)
@@ -22,6 +22,24 @@ end
 
 local function line(text)
   return (text:gsub("%c", " "))
+end
+
+local room_lists = { "rooms", "hidden_rooms" }
+
+local function find_room(state, id)
+  if id then
+    for _, field in ipairs(room_lists) do
+      for _, room in ipairs(state[field] or {}) do
+        if room.id == id then
+          return room
+        end
+      end
+    end
+  end
+end
+
+local function display_name(room)
+  return line(room.alias or room.name)
 end
 
 local function render(s)
@@ -52,6 +70,15 @@ local function render(s)
     end
     s.has_rules = has_rules
   end
+  local has_prefs = state ~= nil and type(state.hidden_rooms) == "table"
+  if has_prefs and (not s.has_prefs or t ~= s.text) then
+    bind_prefs(s, t)
+  elseif not has_prefs and s.has_prefs then
+    pcall(api.nvim_buf_del_keymap, s.buf, "n", "P")
+    pcall(api.nvim_buf_del_keymap, s.buf, "n", "H")
+    s.hidden = false
+  end
+  s.has_prefs = has_prefs
   if t ~= s.text then
     s.text = t
     bind(s, t)
@@ -66,15 +93,18 @@ local function render(s)
   end
   add("")
   if state and state.room then
-    local room
-    for _, value in ipairs(state.rooms) do
-      if value.id == state.room then
-        room = value
-        break
-      end
+    local room = find_room(state, state.room)
+    add("  " .. (room and ("#" .. display_name(room) .. "  /  " .. policy(t, room.history)) or t.current_room))
+    if room and room.alias then
+      add("  " .. t.official:format(line(room.name)))
     end
-    add("  " .. (room and ("#" .. line(room.name) .. "  /  " .. policy(t, room.history)) or t.current_room))
+    if room and room.visibility == "muted" then
+      add("  " .. t.room_muted)
+    end
     add("  " .. t.room_keys)
+    if has_prefs and room then
+      add("  " .. t.pref_key)
+    end
     if has_rules then
       add("  " .. t.moderation_keys)
     end
@@ -95,15 +125,25 @@ local function render(s)
       end
     end
   else
-    add("  " .. t.room_list)
-    add("  " .. t.veranda_keys)
-    add("")
-    if state and #state.rooms == 0 then
-      add("  " .. t.empty_rooms)
+    add("  " .. (s.hidden and t.hidden_rooms or t.room_list))
+    add("  " .. (s.hidden and t.hidden_keys or t.veranda_keys))
+    if has_prefs then
+      add("  " .. t.pref_key .. (s.hidden and "" or "   " .. t.hidden_key))
     end
-    for _, room in ipairs(state and state.rooms or {}) do
+    add("")
+    local rooms = state and (s.hidden and state.hidden_rooms or state.rooms)
+    if rooms and #rooms == 0 then
+      add("  " .. (s.hidden and t.empty_hidden or t.empty_rooms))
+    end
+    for _, room in ipairs(rooms or {}) do
+      local status
+      if s.hidden then
+        status = room.visibility == "blocked" and t.room_blocked or t.room_muted
+      elseif room.active then
+        status = t.active
+      end
       add(
-        "  #" .. line(room.name) .. "  /  " .. policy(t, room.history) .. (room.active and "  /  " .. t.active or ""),
+        "  #" .. display_name(room) .. "  /  " .. policy(t, room.history) .. (status and "  /  " .. status or ""),
         room,
         room.id
       )
@@ -150,34 +190,43 @@ end
 
 local act
 
+local function join(s, room)
+  if room.visibility == "blocked" then
+    s.error = s.text.blocked_hint
+    render(s)
+  elseif s.state.room ~= room.id then
+    act(s, "join", { id = room.id })
+  end
+end
+
 local function navigate(s, state)
   local route = s.route
   local id_only = #route.room == 64 and route.room:match("^%x+$")
-  local matches, id = {}, nil
-  for _, room in ipairs(state.rooms) do
-    if room.id == route.room then
-      id = room.id
-      break
-    elseif not id_only and room.name == route.room then
-      matches[#matches + 1] = room.id
+  local matches, room = {}, id_only and find_room(state, route.room:lower())
+  if not id_only then
+    for _, field in ipairs(room_lists) do
+      for _, entry in ipairs(state[field] or {}) do
+        if entry.name == route.room or entry.alias == route.room then
+          matches[#matches + 1] = entry.id
+        end
+      end
     end
-  end
-  if not id then
     if #matches > 1 then
       s.route = nil
       s.error = i18n.get(state.language).ambiguous:format(table.concat(matches, ", "))
       return
     end
     -- Names are discovered asynchronously. Confirm the same unique ID on the next poll.
-    id = matches[1]
+    local id = matches[1]
     if not id or route.candidate ~= id then
       route.candidate = id
       return
     end
+    room = find_room(state, id)
   end
-  s.route = nil
-  if state.room ~= id then
-    act(s, "join", { id = id })
+  if room then
+    s.route = nil
+    join(s, room)
   end
 end
 
@@ -208,6 +257,7 @@ local function refresh(s)
     s.synced, s.offline = not err, err
     if not err then
       if s.state and s.state.room ~= state.room then
+        s.hidden = false
         s.epoch = s.epoch + 1
         if s.draft and api.nvim_buf_is_valid(s.draft) then
           s.stale_draft = true
@@ -244,7 +294,7 @@ act = function(s, op, data, done)
   end)
 end
 
-local function draft(s, title, submit, multiline)
+local function draft(s, title, submit, multiline, initial)
   if current ~= s or s.route then
     return
   end
@@ -257,6 +307,9 @@ local function draft(s, title, submit, multiline)
   end
   local buf = private_buffer()
   s.draft = buf
+  if initial ~= nil then
+    api.nvim_buf_set_lines(buf, 0, -1, false, { initial })
+  end
   local width = math.max(1, math.min(64, vim.o.columns - 4))
   local height = math.max(1, math.min(multiline and 4 or 1, vim.o.lines - 5))
   api.nvim_open_win(buf, true, {
@@ -276,7 +329,7 @@ local function draft(s, title, submit, multiline)
       return
     end
     local text = table.concat(api.nvim_buf_get_lines(buf, 0, -1, false), multiline and "\n" or " ")
-    if text:find("%S") then
+    if initial ~= nil or text:find("%S") then
       local tick = api.nvim_buf_get_changedtick(buf)
       submit(text, function()
         if api.nvim_buf_is_valid(buf) and api.nvim_buf_get_changedtick(buf) == tick then
@@ -374,6 +427,7 @@ function M.open(args)
     end
     if vim.deep_equal(current.scope, scope) then
       if route and current.client then
+        current.epoch = current.epoch + 1
         current.route, current.error = route, nil
         render(current)
         refresh(current)
@@ -520,6 +574,77 @@ bind_rules = function(s, t)
   end, t.rules_prompt)
 end
 
+bind_prefs = function(s, t)
+  map(s.buf, "n", "H", function()
+    if s.synced and not s.state.room and not s.route and not (s.draft and api.nvim_buf_is_valid(s.draft)) then
+      s.hidden, s.error, s.epoch = not s.hidden, nil, s.epoch + 1
+      render(s)
+    end
+  end, t.toggle_hidden)
+  map(s.buf, "n", "P", function()
+    local selected = s.state.room
+    if not selected then
+      local target = s.targets[api.nvim_win_get_cursor(0)[1]]
+      selected = target and target.key
+    end
+    local room = find_room(s.state, selected)
+    if not room then
+      return
+    end
+    local epoch = s.epoch
+    local function available()
+      local entry = find_room(s.state, room.id)
+      return s == current
+        and s.synced
+        and not s.route
+        and s.epoch == epoch
+        and entry
+        and entry.name == room.name
+        and entry.alias == room.alias
+        and entry.visibility == room.visibility
+        and not (s.draft and api.nvim_buf_is_valid(s.draft))
+    end
+    if not available() then
+      return
+    end
+    local actions = { t.set_alias }
+    if room.visibility == "normal" then
+      actions[#actions + 1] = t.mute_room
+    else
+      actions[#actions + 1] = t.show_room
+    end
+    if room.visibility ~= "blocked" then
+      actions[#actions + 1] = t.block_room
+    end
+    local prompt = t.pref_prompt:format(display_name(room), line(room.name), room.id)
+    vim.ui.select(actions, { prompt = prompt }, function(choice)
+      if not choice or not available() then
+        return
+      end
+      if choice == t.set_alias then
+        draft(s, t.alias_title, function(value, accepted)
+          local entry = find_room(s.state, room.id)
+          if entry and entry.alias == room.alias and entry.visibility == room.visibility then
+            act(s, "room-pref", { id = room.id, action = "alias", value = vim.trim(value) }, accepted)
+          else
+            vim.notify(t.stale_pref, vim.log.levels.WARN)
+          end
+        end, false, room.alias or "")
+      elseif choice == t.block_room then
+        vim.ui.select({ t.cancel, t.block_room }, {
+          prompt = t.confirm_block:format(display_name(room)),
+        }, function(confirmed)
+          if confirmed == t.block_room and available() then
+            act(s, "room-pref", { id = room.id, action = "block" })
+          end
+        end)
+      elseif choice == t.show_room or choice == t.mute_room then
+        act(s, "room-pref", { id = room.id, action = choice == t.show_room and "show" or "mute" })
+      end
+    end)
+  end, t.personal)
+end
+
 bind = function(s, t)
   local buf = s.buf
   map(buf, "n", "q", function()
@@ -530,21 +655,22 @@ bind = function(s, t)
   end, t.close_dashboard)
   map(buf, "n", "<CR>", function()
     local target = s.targets[api.nvim_win_get_cursor(0)[1]]
-    if target and not s.state.room then
-      act(s, "join", { id = target.item.id })
+    if target and not s.state.room and s.synced and not s.route then
+      join(s, target.item)
     end
   end, t.join)
   map(buf, "n", "c", function()
-    if not s.synced or s.state.room then
+    if not s.synced or s.state.room or s.hidden then
       return
     end
+    local epoch = s.epoch
     vim.ui.select({ false, true }, {
       prompt = t.history_prompt,
       format_item = function(history)
         return policy(t, history)
       end,
     }, function(history)
-      if history == nil or current ~= s or s.state.room then
+      if history == nil or current ~= s or s.epoch ~= epoch or s.route or s.state.room or s.hidden then
         return
       end
       draft(s, t.create_title, function(name, accepted)
@@ -574,10 +700,9 @@ bind = function(s, t)
     if s ~= current or not s.synced or s.route then
       return
     end
-    for _, room in ipairs(s.state.rooms) do
-      if room.id == s.state.room and room.owned == true then
-        return room.id
-      end
+    local room = find_room(s.state, s.state.room)
+    if room and room.owned == true then
+      return room.id
     end
   end
   map(buf, "n", "R", function()
@@ -592,11 +717,17 @@ bind = function(s, t)
   end, t.rename)
   map(buf, "n", "D", function()
     local id = owned_room()
+    local epoch = s.epoch
     if not id or (s.draft and api.nvim_buf_is_valid(s.draft)) then
       return
     end
     vim.ui.select({ t.cancel, t.close }, { prompt = t.close_prompt }, function(choice)
-      if choice == t.close and owned_room() == id and not (s.draft and api.nvim_buf_is_valid(s.draft)) then
+      if
+        choice == t.close
+        and s.epoch == epoch
+        and owned_room() == id
+        and not (s.draft and api.nvim_buf_is_valid(s.draft))
+      then
         act(s, "close", { id = id })
       end
     end)

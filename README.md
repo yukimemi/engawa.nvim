@@ -40,11 +40,20 @@ vim.g.engawa_verandas = { friends = vim.fn.expand("~/friends-veranda.toml") }
 vim.g.engawa_language = "ja"     -- optional: "en" or "ja"; overrides the node's language
 ```
 
-`:Engawa` opens or focuses the dashboard. `:Engawa public #engawa-dev` selects the public veranda; `:Engawa friends #Tea room` selects your private config. `:Engawa #Tea room` stays in the current veranda, or uses your default config if no session is open. A name must identify one room; use the full room ID when two names match. Direct navigation doesn't create rooms or change another client's selection.
+`:Engawa` opens or focuses the dashboard. `:Engawa public #engawa-dev` selects the public veranda; `:Engawa friends #Tea room` selects your private config. `:Engawa #Tea room` stays in the current veranda, or uses your default config if no session is open. An exact official name or local alias must identify one room across **both** the ordinary and hidden lists. If names collide, use the full room ID shown in personal settings. Direct navigation doesn't create rooms, bypass a block, or change another client's selection.
 
 Without `vim.g.engawa_language`, the dashboard uses English until the local node reports its configured language. Older nodes default to English. Set the override before opening a session to use it from startup, including for errors.
 
 Inside a room you own, press `R` to rename it (`Enter` confirms), or `D` and choose **Close room** to close it. Other participants cannot rename or close the room.
+
+Press `P` on any room in a list, or inside the room, for **Personal room settings** (`:help engawa-room-preferences`). The prompt shows the official name and stable ID. These settings are local to your node profile and veranda; they survive restarting Neovim and do not require ownership.
+
+- **Set local display name:** choose the name shown on your dashboard. Leave the input blank to clear it. The owner's official name remains visible in details; your alias never changes the room, its invitations, or anyone else's display.
+- **Mute room:** hide it from the ordinary room list and activity indicators. You can stay in the room, or open it later from **Hidden rooms** (`H` in the veranda).
+- **Block room:** confirm to hide it and leave immediately if joined. You cannot join or sync that room until you restore it. Blocking does not erase saved messages.
+- **Restore to room list:** press `H` in the veranda, select the hidden room, press `P`, and restore it. Its alias is kept. Press `H` again for the ordinary list.
+
+Personal room settings require Engawa v0.9.0 or later. Older nodes keep their original room list and shortcuts; the plugin does not map `P` or `H` for them.
 
 ## Controls
 
@@ -52,6 +61,9 @@ Inside a room you own, press `R` to rename it (`Enter` confirms), or `D` and cho
 | --- | --- | --- |
 | Veranda | `Enter` on a room | Join the room shown on that line. Its history policy appears before you enter. |
 | Veranda | `c` | Choose a history policy, type a room name, and press `Enter` to create and join. |
+| Veranda | `H` | Switch between the ordinary list and hidden rooms. `Enter` can open a muted room, but not a blocked one. |
+| Room list, hidden list, or room | `P` | View the official name and ID, set a private alias, mute, block, or restore this room. |
+| Your own room | `R` / `D` | Rename / close the room for everyone. These owner actions are separate from `P`. |
 | Room | `i` | Open a private scratch buffer in Insert mode to compose a message. |
 | Draft | `Enter` | Send (or create the room), in Insert or Normal mode. |
 | Message draft | `Ctrl-J` in Insert mode | Insert a line break without sending. |
@@ -93,3 +105,5 @@ ENGAWA_BIN="$(command -v engawa)" nvim --headless -u NONE -l tests/smoke.lua
 ```
 
 With a moderation-capable node, `ENGAWA_BIN="$(command -v engawa)" nvim --headless -u NONE -l tests/navigation.lua --moderation` exercises room-scoped moderation using a private loopback peer.
+
+With a room-preference-capable node, `ENGAWA_BIN=/path/to/engawa nvim --headless -u NONE -l tests/navigation.lua --room-prefs` exercises a non-owner's local alias, hidden lists, stale confirmations, block/restore, and offline recovery using a temporary profile and a private loopback peer.
