@@ -1,7 +1,7 @@
 local api = vim.api
 local i18n = require("engawa.i18n")
 local M, current = {}, nil
-local bind
+local bind, bind_rules
 
 local function private_buffer()
   local buf = api.nvim_create_buf(false, true)
@@ -38,13 +38,22 @@ local function render(s)
   end
   local state = s.state
   local t = i18n.get(state and state.language)
-  local has_rules = state and state.room and type(state.moderation) == "table" or false
-  if t ~= s.text or has_rules ~= s.has_rules then
-    if s.has_rules and not has_rules then
+  local rules = state and state.room and state.moderation
+  local has_rules = type(rules) == "table"
+    and type(rules.muted) == "table"
+    and type(rules.blocked) == "table"
+    and type(rules.words) == "table"
+  if has_rules ~= s.has_rules or t ~= s.text then
+    if has_rules then
+      bind_rules(s, t)
+    elseif s.has_rules then
       pcall(api.nvim_buf_del_keymap, s.buf, "n", "m")
       pcall(api.nvim_buf_del_keymap, s.buf, "n", "M")
     end
-    s.text, s.has_rules = t, has_rules
+    s.has_rules = has_rules
+  end
+  if t ~= s.text then
+    s.text = t
     bind(s, t)
   end
   add("  engawa  /  " .. (s.scope.name or t.veranda))
@@ -498,6 +507,19 @@ local function moderation_menu(s, t, sender)
   end)
 end
 
+bind_rules = function(s, t)
+  map(s.buf, "n", "m", function()
+    local target = s.targets[api.nvim_win_get_cursor(0)[1]]
+    local key = target and not target.item.mine and target.item.sender_key
+    if type(key) == "string" and #key == 64 and key:match("^[0-9a-f]+$") then
+      moderation_menu(s, t, key)
+    end
+  end, t.sender_rules)
+  map(s.buf, "n", "M", function()
+    moderation_menu(s, t)
+  end, t.rules_prompt)
+end
+
 bind = function(s, t)
   local buf = s.buf
   map(buf, "n", "q", function()
@@ -579,18 +601,6 @@ bind = function(s, t)
       end
     end)
   end, t.close_owned)
-  if s.has_rules then
-    map(buf, "n", "m", function()
-      local target = s.targets[api.nvim_win_get_cursor(0)[1]]
-      local key = target and not target.item.mine and target.item.sender_key
-      if type(key) == "string" and #key == 64 and key:match("^[0-9a-f]+$") then
-        moderation_menu(s, t, key)
-      end
-    end, t.sender_rules)
-    map(buf, "n", "M", function()
-      moderation_menu(s, t)
-    end, t.rules_prompt)
-  end
   map(buf, "n", "x", function()
     local target = s.targets[api.nvim_win_get_cursor(0)[1]]
     if target and s.state.room and target.item.mine and target.item.retractable ~= false then

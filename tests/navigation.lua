@@ -127,8 +127,10 @@ local function moderation(request)
   local stale = pending
   pending = nil
   vim.keymap.del("n", "m", { buffer = dashboard })
+  vim.keymap.del("n", "c", { buffer = dashboard })
   keys("b")
   visible("<Enter> 入室")
+  assert(vim.fn.maparg("c", "n") == "", "leaving the room rebound an unrelated dashboard key")
   assert(vim.fn.maparg("M", "n") == "", "moderation key leaked outside a room")
   enter(command)
   room(name)
