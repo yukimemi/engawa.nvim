@@ -76,6 +76,17 @@ Personal room settings require Engawa v0.9.0 or later. Older nodes keep their or
 
 The room list and conversation refresh automatically. You can read older lines, edit a draft, or work in another window without the plugin moving focus. The activity marker indicates recent activity, **not** a live user count. An empty room is still usable: you can join and be its first participant.
 
+## Highlights
+
+Colours come from `Engawa*` highlight groups linked to your colorscheme (`Title`, `Function`, `Diagnostic*`, `Comment`, ...), re-applied on `ColorScheme`, and never forced over your own definitions. Override any group, for example:
+
+```lua
+vim.api.nvim_set_hl(0, "EngawaAuthor1", { fg = "#ff8800" })
+vim.api.nvim_set_hl(0, "EngawaSelected", { link = "Visual" })
+```
+
+See `:help engawa-highlights` for the full list. Status symbols (`●` active, `⊘` muted, `✗` blocked/offline) keep meaning without colour.
+
 ## History and privacy
 
 `:Engawa` uses the desktop node's `config.toml`; no Lua setting is needed for a handle. Set `[identity]`, `name = "ゆき"` and optionally `trip = true`, then reopen the session. Omit the section to post anonymously. A `◆` mark identifies the same signing key across rooms on this veranda, not a real-world person. A separate column marks your own messages.
