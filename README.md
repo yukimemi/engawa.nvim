@@ -53,7 +53,7 @@ Press `P` on any room in a list, or inside the room, for **Personal room setting
 - **Block room:** confirm to hide it and leave immediately if joined. You cannot join or sync that room until you restore it. Blocking does not erase saved messages.
 - **Restore to room list:** press `H` in the veranda, select the hidden room, press `P`, and restore it. Its alias is kept. Press `H` again for the ordinary list.
 
-Older nodes without room preferences keep their original room list and shortcuts; `P` and `H` are not mapped by the plugin.
+Personal room settings require Engawa v0.9.0 or later. Older nodes keep their original room list and shortcuts; the plugin does not map `P` or `H` for them.
 
 ## Controls
 
