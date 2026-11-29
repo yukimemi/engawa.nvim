@@ -80,37 +80,17 @@ function M.author(message)
   return M.authors[h % #M.authors + 1]
 end
 
---- Spans (byte ranges) for hint text such as "i Write   x Withdraw": the
---- leading token of each three-space separated segment is the key.
-function M.hint_spans(text, offset, spans)
-  spans = spans or {}
-  local pos = 1
-  while pos <= #text do
-    local stop = text:find("   ", pos, true) or (#text + 1)
-    local key_end = text:find(" ", pos, true)
-    if key_end and key_end < stop then
-      spans[#spans + 1] = { offset + pos - 1, offset + key_end - 1, "EngawaKey" }
-      spans[#spans + 1] = { offset + key_end, offset + stop - 1, "EngawaHint" }
-    else
-      spans[#spans + 1] = { offset + pos - 1, offset + stop - 1, "EngawaHint" }
-    end
-    pos = stop + 3
-  end
-  return spans
-end
-
---- Byte ranges of `@word` mentions in text.
+--- Byte ranges of mentions, using Neovim's Unicode-aware keyword classes.
 function M.mention_spans(text, offset, spans)
-  local pos = 1
+  local pos = 0
   while true do
-    local s, e = text:find("@[%w_%-]+", pos)
-    if not s then
+    local match = vim.fn.matchstrpos(text, [[\k\@<!@\%(\k\|-\)\+]], pos)
+    local first, last = match[2], match[3]
+    if first < 0 then
       break
     end
-    if s == 1 or not text:sub(s - 1, s - 1):match("[%w_]") then
-      spans[#spans + 1] = { offset + s - 1, offset + e, "EngawaMention" }
-    end
-    pos = e + 1
+    spans[#spans + 1] = { offset + first, offset + last, "EngawaMention" }
+    pos = last
   end
   return spans
 end

@@ -24,15 +24,14 @@ T["named groups link to theme groups, survive ColorScheme and keep user override
   api.nvim_set_hl(0, "EngawaRoom", {})
 end
 
-T["author colour is stable and hint keys are separated from descriptions"] = function()
+T["author colour is stable and mentions use UTF-8 byte ranges"] = function()
   local hl = require("engawa.highlights")
   eq(hl.author({ sender_key = "abc" }), hl.author({ sender_key = "abc", author = "x" }))
-  local spans = hl.hint_spans("i Write a message   q Close", 2)
-  eq(spans[1], { 2, 3, "EngawaKey" })
-  eq(spans[2], { 4, 19, "EngawaHint" })
-  eq(spans[3], { 22, 23, "EngawaKey" })
-  local m = hl.mention_spans("hi @bob, a@b", 10, {})
-  eq(m, { { 13, 17, "EngawaMention" } })
+  eq(hl.mention_spans("hi @bob, a@b", 10, {}), { { 13, 17, "EngawaMention" } })
+  eq(hl.mention_spans("花 @茶室, @élise", 2, {}), {
+    { 6, 13, "EngawaMention" },
+    { 15, 22, "EngawaMention" },
+  })
 end
 
 T["dashboard rows are decorated with spans inside the line, including wide text"] = function()
