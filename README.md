@@ -1,6 +1,6 @@
 # <img src="https://raw.githubusercontent.com/yukimemi/engawa/main/assets/icon.svg" alt="" width="32" height="32"> engawa.nvim
 
-Join an anonymous public chat room without leaving Neovim. Run `:Engawa` to open the lobby in a split, move to a room with `j` / `k`, and press `Enter` to join. Browser users running `engawa web` join the same rooms.
+Join a veranda without leaving Neovim. Run `:Engawa` to open its room list in a split, move to a room with `j` / `k`, and press `Enter` to join. Browser users on the same veranda can join the same rooms.
 
 ## Installation
 
@@ -32,29 +32,43 @@ Alternatively, with [lazy.nvim](https://github.com/folke/lazy.nvim):
 
 No `setup()` call is required. By default the plugin looks for `engawa` and `curl` on `PATH`. To select a particular build, set `vim.g.engawa_command` to the path of the executable (not a shell command).
 
+### Open a destination directly
+
+```lua
+vim.g.engawa_position = "right"  -- "left", "right", or "bottom" (default)
+vim.g.engawa_verandas = { friends = vim.fn.expand("~/friends-veranda.toml") }
+vim.g.engawa_language = "ja"     -- optional: "en" or "ja"; overrides the node's language
+```
+
+`:Engawa` opens or focuses the dashboard. `:Engawa public #engawa-dev` selects the public veranda; `:Engawa friends #Tea room` selects your private config. `:Engawa #Tea room` stays in the current veranda, or uses your default config if no session is open. A name must identify one room; use the full room ID when two names match. Direct navigation doesn't create rooms or change another client's selection.
+
+Without `vim.g.engawa_language`, the dashboard uses English until the local node reports its configured language. Older nodes default to English. Set the override before opening a session to use it from startup, including for errors.
+
+Inside a room you own, press `R` to rename it (`Enter` confirms), or `D` and choose **Close room** to close it. Other participants cannot rename or close the room.
+
 ## Controls
 
 | Where | Key | Action |
 | --- | --- | --- |
-| Lobby | `Enter` on a room | Join the room shown on that line. Its history policy appears before you enter. |
-| Lobby | `c` | Choose a history policy, type a room name, and press `Enter` to create and join. |
+| Veranda | `Enter` on a room | Join the room shown on that line. Its history policy appears before you enter. |
+| Veranda | `c` | Choose a history policy, type a room name, and press `Enter` to create and join. |
 | Room | `i` | Open a private scratch buffer in Insert mode to compose a message. |
 | Draft | `Enter` | Send (or create the room), in Insert or Normal mode. |
 | Message draft | `Ctrl-J` in Insert mode | Insert a line break without sending. |
 | Draft | `Esc`, then `q` | Discard the draft. `Esc` alone switches to Normal mode for editing. |
 | Room | `x` on your message | Withdraw it. Other participants' messages cannot be withdrawn by you. |
-| Room | `b` | Leave and return to the lobby. |
-| Lobby or room | `q` | Close the Engawa window. Closing its last view ends the local session. |
+| Room | `b` | Leave and return to the veranda. |
+| Veranda or room | `q` | Close the Engawa window. Closing its last view ends the local session. |
 
-The lobby and conversation refresh automatically. You can read older lines, edit a draft, or work in another window without the plugin moving focus. The activity marker indicates recent activity, **not** a live user count. An empty room is still usable: you can join and be its first participant.
+The room list and conversation refresh automatically. You can read older lines, edit a draft, or work in another window without the plugin moving focus. The activity marker indicates recent activity, **not** a live user count. An empty room is still usable: you can join and be its first participant.
 
 ## History and privacy
 
-`:Engawa` uses the desktop node's `config.toml`; no Lua setting is needed for a handle. With a node that supports handles, set `[identity]`, `name = "ゆき"` and optionally `trip = true` in that section, then reopen the session. Omit the section to post as `名無しさん`. A `◆` mark identifies the same signing key across rooms on this veranda, not a real-world person. The separate `自分` column marks only your own messages.
+`:Engawa` uses the desktop node's `config.toml`; no Lua setting is needed for a handle. Set `[identity]`, `name = "ゆき"` and optionally `trip = true`, then reopen the session. Omit the section to post anonymously. A `◆` mark identifies the same signing key across rooms on this veranda, not a real-world person. A separate column marks your own messages.
 
-- **その場だけ** (live only): the node keeps received messages in memory while you are in the room; it does not save their text to SQLite.
-- **あとから読める** (retained): participating nodes can keep up to 200 messages per room for up to seven days. Past messages arrive when a peer with that history is available; the displayed list is what your node has received, not a complete archive.
-- The room's history policy cannot be changed. Rooms are public, and anonymity here means no account or public real name, not IP anonymity. Withdrawal asks other clients to remove a message; it cannot erase screenshots or copies.
+- **Live only:** Messages already received stay in your session's memory when you switch rooms on a veranda. You won't receive new messages from rooms you've left. Closing the session discards the cache; the node doesn't save the text to SQLite.
+- **With history:** When another peer has the history, you can sync its most recent 200 posts per room within seven days, across all authors. The desktop node can optionally keep more on this device (`[history] days` and `posts`); this doesn't increase what other peers can fetch.
+- Each room belongs to one veranda and its history policy cannot change. Participants can record what they receive. Anonymity means no account or public real name, not IP anonymity. Withdrawal cannot erase screenshots or backups.
 
 The plugin starts `engawa serve --stdio` for this session and closes its stdin on cleanup. You do not have to run a server first. Requests go to its loopback HTTP address through `curl`, with the bearer token and request body passed via stdin rather than the command line. The chat and draft buffers have swap, undo and modelines disabled; no transcript file is written by the plugin. Other plugins, manual yanks, terminal capture, and your operating system are outside these guarantees.
 
@@ -67,7 +81,7 @@ git clone --depth=1 https://github.com/nvim-mini/mini.nvim deps/mini.nvim
 nvim -u NONE -l scripts/run_tests.lua tests/engawa/test_dashboard.lua
 ```
 
-To exercise the full chat flow, point `ENGAWA_BIN` at a real executable. Leave `ENGAWA_PEER` unset to keep the smoke test off the public lobby:
+To exercise the full chat flow, point `ENGAWA_BIN` at a real executable. Leave `ENGAWA_PEER` unset so the smoke fixture can select an isolated loopback network:
 
 ```sh
 ENGAWA_BIN="$(command -v engawa)" nvim --headless -u NONE -l tests/smoke.lua

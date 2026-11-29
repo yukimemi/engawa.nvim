@@ -1,4 +1,5 @@
 local M = {}
+local i18n = require("engawa.i18n")
 
 local function quote(value)
   return '"' .. value:gsub("\\", "\\\\"):gsub('"', '\\"'):gsub("\r", "\\r"):gsub("\n", "\\n"):gsub("\t", "\\t") .. '"'
@@ -13,13 +14,15 @@ local function loopback(url)
     )
 end
 
-function M.start(ready, failure)
+function M.start(scope, ready, failure)
+  local t = i18n.get()
+  local localized_node = false
   local command = vim.g.engawa_command or "engawa"
   if type(command) ~= "string" or vim.fn.executable(command) ~= 1 then
-    return nil, "engawa が見つかりません。PATH または g:engawa_command を確認してください。"
+    return nil, t.no_command
   end
   if vim.fn.executable("curl") ~= 1 then
-    return nil, "curl が PATH に見つかりません。"
+    return nil, t.no_curl
   end
 
   local client, requests = {}, {}
@@ -46,14 +49,22 @@ function M.start(ready, failure)
   end
 
   local ok
-  ok, job = pcall(vim.fn.jobstart, { command, "serve", "--stdio" }, {
+  local args = { command }
+  if scope.config then
+    vim.list_extend(args, { "--veranda", "private", "--config", scope.config })
+  elseif scope.name == "public" then
+    vim.list_extend(args, { "--veranda", "public" })
+  end
+  vim.list_extend(args, { "serve", "--stdio" })
+  ok, job = pcall(vim.fn.jobstart, args, {
+    env = vim.g.engawa_language ~= nil and { ENGAWA_LANGUAGE = vim.g.engawa_language == "ja" and "ja" or "en" } or nil,
     on_stdout = function(_, data)
       if closed or url or not data or (#data == 1 and data[1] == "") then
         return
       end
       partial = partial .. data[1]
       if #partial > 8192 then
-        failed("engawa の起動情報が長すぎます。")
+        failed(t.handshake_length)
       elseif #data > 1 then
         local valid, info = pcall(vim.json.decode, partial)
         partial = ""
@@ -65,7 +76,7 @@ function M.start(ready, failure)
           or info.token == ""
           or info.token:find("[%s%c]")
         then
-          failed("engawa が有効なローカル接続情報を返しませんでした。")
+          failed(t.bad_handshake)
           return
         end
         url, token = info.url, info.token
@@ -73,20 +84,17 @@ function M.start(ready, failure)
       end
     end,
     on_exit = function(_, code)
-      failed(
-        ("engawa が終了しました (exit %d)。q で閉じて :Engawa で開き直してください。"):format(
-          code
-        )
-      )
+      local hint = scope.name and t.exit_hint or ""
+      failed(t.exited:format(code, hint))
     end,
   })
   if not ok or job <= 0 then
-    return nil, "engawa serve --stdio を起動できませんでした。"
+    return nil, t.no_job
   end
 
   function client.request(op, data, callback)
     if closed or not url then
-      callback("engawa に接続していません。")
+      callback(t.disconnected)
       return
     end
     -- Both Authorization and the JSON body go through stdin, not argv or a temporary file.
@@ -125,17 +133,26 @@ function M.start(ready, failure)
         end
         local body, status = (result.stdout or ""):match("^(.*)\n(%d%d%d)$")
         if result.code ~= 0 or not status then
-          callback("ローカル API に接続できませんでした。")
+          callback(t.no_api)
         elseif not status:match("^2") then
-          callback(body ~= "" and body or ("HTTP " .. status))
+          local message = t.http:format(status)
+          if localized_node and body ~= "" then
+            local detail = vim.trim((body:gsub("%c", " ")))
+            if detail ~= "" then
+              message = message .. ": " .. vim.fn.strcharpart(detail, 0, 256)
+            end
+          end
+          callback(message)
         elseif data then
           callback(nil)
         else
           local decoded, state = pcall(vim.json.decode, body, { luanil = { object = true } })
           if decoded and type(state) == "table" then
+            t = i18n.get(state.language)
+            localized_node = state.language == "en" or state.language == "ja"
             callback(nil, state)
           else
-            callback("engawa が有効な状態を返しませんでした。")
+            callback(t.bad_state)
           end
         end
       end)
@@ -143,7 +160,7 @@ function M.start(ready, failure)
     if ok then
       requests[process] = true
     else
-      callback("curl を起動できませんでした。")
+      callback(t.curl_failed)
     end
   end
   return client

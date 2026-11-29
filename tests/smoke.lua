@@ -1,20 +1,21 @@
 -- Run from the plugin checkout: nvim --headless -u NONE -l tests/smoke.lua
--- Set ENGAWA_BIN to a built binary. No contact with the public lobby.
+-- Set ENGAWA_BIN to a built binary. No contact with the public veranda.
 local api = vim.api
 local dir = vim.fn.tempname()
 local function run()
   assert(vim.env.ENGAWA_BIN, "ENGAWA_BIN is required")
   vim.g.engawa_command = vim.env.ENGAWA_BIN
   vim.env.ENGAWA_DATA_DIR = dir
+  vim.env.ENGAWA_LANGUAGE = nil
   local identity = arg[1] == "--identity"
-  if identity then
-    vim.fn.mkdir(dir, "p")
-    vim.env.ENGAWA_CONFIG = dir .. "/config.toml"
-    vim.fn.writefile({ "[identity]", 'name = "ゆき"', "trip = true" }, vim.env.ENGAWA_CONFIG)
-  end
+  vim.g.engawa_language = identity and "ja" or nil
+  vim.fn.mkdir(dir, "p")
+  vim.env.ENGAWA_CONFIG = dir .. "/config.toml"
+  local config = identity and { "[identity]", 'name = "ゆき"', "trip = true" } or {}
+  assert(vim.fn.writefile(config, vim.env.ENGAWA_CONFIG) == 0)
   -- A nonempty, explicitly supplied local seed also enables browser interoperability tests.
   if vim.env.ENGAWA_PEER == nil then
-    vim.env.ENGAWA_PEER = ""
+    vim.env.ENGAWA_PEER = vim.fn.has("win32") == 1 and "loopback" or ""
   end
   vim.opt.runtimepath:prepend(vim.fn.getcwd())
   vim.cmd("runtime plugin/engawa.lua")
@@ -35,16 +36,20 @@ local function run()
       "Missing: " .. text .. "\n" .. table.concat(api.nvim_buf_get_lines(chat, 0, -1, false), "\n")
     )
   end
+  visible("local peer ")
   local function keys(s)
     api.nvim_feedkeys(api.nvim_replace_termcodes(s, true, false, true), "mx", false)
   end
   visible("#雑談")
+  visible(identity and "<Enter> 入室" or "<Enter> Join")
+  assert(vim.fn.maparg("i", "n", false, true).desc == (identity and "発言を書く" or "Write a message"))
   api.nvim_win_set_cursor(0, { row("#雑談"), 0 })
   keys("<CR>")
-  visible("この端末に届いた発言")
+  visible(identity and "この端末に届いた発言" or "Messages received on this device")
   keys("i")
   local draft = api.nvim_get_current_buf()
   assert(draft ~= chat and not vim.bo[draft].swapfile and not vim.bo[draft].undofile)
+  assert(vim.fn.maparg("<CR>", "i", false, true).desc == (identity and "確定する" or "Confirm"))
   api.nvim_buf_set_lines(draft, 0, -1, false, { "こんにちは、縁側", "二行目" })
   -- Let one full polling interval pass with the draft open.
   assert(not vim.wait(1700, function()

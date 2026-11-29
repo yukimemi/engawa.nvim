@@ -1,5 +1,7 @@
 local api = vim.api
+local i18n = require("engawa.i18n")
 local M, current = {}, nil
+local bind
 
 local function private_buffer()
   local buf = api.nvim_create_buf(false, true)
@@ -14,8 +16,8 @@ local function map(buf, mode, key, callback, desc)
   vim.keymap.set(mode, key, callback, { buffer = buf, silent = true, nowait = true, desc = desc })
 end
 
-local function policy(history)
-  return history and "あとから読める · 直近7日・最大200件" or "その場だけ · 履歴なし"
+local function policy(t, history)
+  return history and t.retained or t.live
 end
 
 local function line(text)
@@ -35,10 +37,18 @@ local function render(s)
     end
   end
   local state = s.state
-  add("  engawa  /  縁側")
-  add("  " .. line(s.offline or (state and state.status) or "ローカルノードを起動中…"))
+  local t = i18n.get(state and state.language)
+  if t ~= s.text then
+    s.text = t
+    bind(s, t)
+  end
+  add("  engawa  /  " .. (s.scope.name or t.veranda))
+  add("  " .. line(s.offline or (state and i18n.status(state, t)) or t.starting))
   if s.error then
     add("  ! " .. line(s.error))
+  end
+  if s.route then
+    add("  " .. t.searching:format(s.route.room))
   end
   add("")
   if state and state.room then
@@ -49,31 +59,34 @@ local function render(s)
         break
       end
     end
-    add(room and ("  #" .. line(room.name) .. "  /  " .. policy(room.history)) or "  現在の部屋")
-    add("  i 発言を書く   x 自分の発言を取り消す   b 退室   q 閉じる")
+    add("  " .. (room and ("#" .. line(room.name) .. "  /  " .. policy(t, room.history)) or t.current_room))
+    add("  " .. t.room_keys)
+    if room and room.owned == true then
+      add("  " .. t.owner_keys)
+    end
     add("")
-    add("  この端末に届いた発言")
+    add("  " .. t.messages)
     if #state.messages == 0 then
-      add("  まだ発言は届いていません。")
+      add("  " .. t.empty_messages)
     end
     for _, message in ipairs(state.messages) do
-      local author = line(message.author or "名無しさん")
+      local author = line(message.author or t.anonymous)
       for i, part in ipairs(vim.split(message.text, "\n", { plain = true })) do
-        local prefix = i == 1 and ((message.mine and "自分 │ " or "     │ ") .. author .. " │ ")
+        local prefix = i == 1 and ((message.mine and t.me .. " │ " or "     │ ") .. author .. " │ ")
           or "       │ "
         add(prefix .. line(part), message, message.id .. ":" .. i)
       end
     end
   else
-    add("  公開ロビー  /  履歴の設定を見て部屋を選んでください。")
-    add("  <Enter> 入室   c 部屋を作る   q 閉じる")
+    add("  " .. t.room_list)
+    add("  " .. t.veranda_keys)
     add("")
     if state and #state.rooms == 0 then
-      add("  まだ部屋は見つかっていません。c で新しく作れます。")
+      add("  " .. t.empty_rooms)
     end
     for _, room in ipairs(state and state.rooms or {}) do
       add(
-        "  #" .. line(room.name) .. "  /  " .. policy(room.history) .. (room.active and "  /  最近活動あり" or ""),
+        "  #" .. line(room.name) .. "  /  " .. policy(t, room.history) .. (room.active and "  /  " .. t.active or ""),
         room,
         room.id
       )
@@ -117,8 +130,50 @@ local function close_draft(buf)
     api.nvim_buf_delete(buf, { force = true })
   end
 end
+
+local act
+
+local function navigate(s, state)
+  local route = s.route
+  local id_only = #route.room == 64 and route.room:match("^%x+$")
+  local matches, id = {}, nil
+  for _, room in ipairs(state.rooms) do
+    if room.id == route.room then
+      id = room.id
+      break
+    elseif not id_only and room.name == route.room then
+      matches[#matches + 1] = room.id
+    end
+  end
+  if not id then
+    if #matches > 1 then
+      s.route = nil
+      s.error = i18n.get(state.language).ambiguous:format(table.concat(matches, ", "))
+      return
+    end
+    -- Names are discovered asynchronously. Confirm the same unique ID on the next poll.
+    id = matches[1]
+    if not id or route.candidate ~= id then
+      route.candidate = id
+      return
+    end
+  end
+  s.route = nil
+  if state.room ~= id then
+    act(s, "join", { id = id })
+  end
+end
+
 local function refresh(s)
-  if current ~= s or not s.ready or s.reading or s.writing then
+  if current ~= s then
+    return
+  end
+  if s.route and vim.uv.now() >= s.route.deadline then
+    s.route = nil
+    s.error = s.text.not_found
+    render(s)
+  end
+  if not s.ready or s.reading or s.writing then
     return
   end
   local epoch = s.epoch
@@ -135,10 +190,15 @@ local function refresh(s)
     local changed = err ~= s.offline or (not err and not vim.deep_equal(s.state, state))
     s.synced, s.offline = not err, err
     if not err then
-      if s.state and s.state.room ~= state.room and s.draft then
-        close_draft(s.draft)
+      if s.state and s.state.room ~= state.room and s.draft and api.nvim_buf_is_valid(s.draft) then
+        s.stale_draft = true
+        vim.notify(i18n.get(state.language).stale_warning, vim.log.levels.WARN)
       end
       s.state = state
+      if s.route then
+        navigate(s, state)
+        changed = true
+      end
     end
     if changed then
       render(s)
@@ -146,8 +206,8 @@ local function refresh(s)
   end)
 end
 
-local function act(s, op, data, done)
-  if s ~= current or not s.synced or s.writing then
+act = function(s, op, data, done)
+  if s ~= current or s.route or not s.synced or s.writing then
     return
   end
   s.writing, s.synced, s.epoch, s.error = true, false, s.epoch + 1, nil
@@ -165,7 +225,7 @@ local function act(s, op, data, done)
 end
 
 local function draft(s, title, submit, multiline)
-  if current ~= s then
+  if current ~= s or s.route then
     return
   end
   if s.draft and api.nvim_buf_is_valid(s.draft) then
@@ -189,7 +249,12 @@ local function draft(s, title, submit, multiline)
     row = math.floor((vim.o.lines - height) / 2) - 1,
     col = math.floor((vim.o.columns - width) / 2) - 1,
   })
+  s.stale_draft = false
   local function accept()
+    if s.stale_draft then
+      vim.notify(s.text.stale_draft, vim.log.levels.WARN)
+      return
+    end
     local text = table.concat(api.nvim_buf_get_lines(buf, 0, -1, false), multiline and "\n" or " ")
     if text:find("%S") then
       local tick = api.nvim_buf_get_changedtick(buf)
@@ -200,13 +265,13 @@ local function draft(s, title, submit, multiline)
       end)
     end
   end
-  map(buf, { "n", "i" }, "<CR>", accept, "確定する")
+  map(buf, { "n", "i" }, "<CR>", accept, s.text.accept)
   if multiline then
-    map(buf, "i", "<C-j>", "<CR>", "改行する")
+    map(buf, "i", "<C-j>", "<CR>", s.text.newline)
   end
   map(buf, "n", "q", function()
     close_draft(buf)
-  end, "下書きを捨てる")
+  end, s.text.discard)
   vim.cmd("startinsert")
 end
 
@@ -230,22 +295,94 @@ local function cleanup(s)
   api.nvim_del_augroup_by_id(s.group)
 end
 
-function M.open()
-  if current then
-    local wins = vim.fn.win_findbuf(current.buf)
-    if #wins > 0 then
-      api.nvim_set_current_win(wins[1])
-    end
+local splits = { bottom = "botright split", left = "topleft vsplit", right = "botright vsplit" }
+
+local function destination(args, t)
+  if type(args) ~= "string" or args:find("%c") then
+    return nil, nil, t.usage
+  end
+  args = vim.trim(args)
+  if args == "" then
+    return current and current.scope or {}
+  end
+  local name, room
+  if args:sub(1, 1) == "#" then
+    room = args:sub(2)
+  else
+    name, room = args:match("^(%S+)%s+#(.+)$")
+  end
+  if not room or room == "" or #room > 96 or room:match("^[%s#]") then
+    return nil, nil, t.usage
+  end
+  if name and name:find("[/:\\|]") then
+    return nil, nil, t.veranda_name
+  end
+  if not name then
+    return current and current.scope or {}, room
+  elseif name == "public" then
+    return { name = name }, room
+  end
+  local verandas = vim.g.engawa_verandas
+  local config = type(verandas) == "table" and verandas[name]
+  if type(config) ~= "string" or config == "" or config:find("%c") or config:find("://", 1, true) then
+    return nil, nil, t.missing_config
+  end
+  config = vim.fn.fnamemodify(vim.fs.normalize(config), ":p")
+  if vim.fn.filereadable(config) ~= 1 then
+    return nil, nil, t.unreadable_config
+  end
+  return { name = name, config = config }, room
+end
+
+function M.open(args)
+  local t = i18n.get(current and current.state and current.state.language)
+  local scope, room, err = destination(args == nil and "" or args, t)
+  if not scope then
+    vim.notify(err, vim.log.levels.ERROR)
     return
   end
+  local route = room and { room = room, deadline = vim.uv.now() + 10000 }
+  local win, previous
+  if current then
+    win = vim.fn.win_findbuf(current.buf)[1]
+    if route and (current.writing or (current.draft and api.nvim_buf_is_valid(current.draft))) then
+      vim.notify(t.busy, vim.log.levels.WARN)
+      return
+    end
+    if win then
+      api.nvim_set_current_win(win)
+    end
+    if vim.deep_equal(current.scope, scope) then
+      if route and current.client then
+        current.route, current.error = route, nil
+        render(current)
+        refresh(current)
+      end
+      return
+    end
+    previous = current.buf
+  end
+  if not win then
+    local position = vim.g.engawa_position
+    local split = splits[position == nil and "bottom" or position]
+    if not split then
+      vim.notify(t.position, vim.log.levels.ERROR)
+      return
+    end
+    vim.cmd(split)
+  end
   local buf = private_buffer()
-  vim.cmd("botright split")
   api.nvim_win_set_buf(0, buf)
+  if previous and api.nvim_buf_is_valid(previous) then
+    api.nvim_buf_delete(previous, { force = true })
+  end
   local wo = vim.wo
   wo.number, wo.relativenumber, wo.spell = false, false, false
   wo.wrap, wo.linebreak, wo.cursorline = true, true, true
   wo.signcolumn, wo.foldmethod, wo.foldenable = "no", "manual", false
   local s = {
+    scope = scope,
+    route = route,
     buf = buf,
     rows = { "" },
     targets = {},
@@ -266,67 +403,19 @@ function M.open()
       cleanup(s)
     end,
   })
-  map(buf, "n", "q", function()
-    local ok = pcall(api.nvim_win_close, 0, false)
-    if not ok then
-      api.nvim_buf_delete(buf, { force = true })
-    end
-  end, "縁側を閉じる")
-  map(buf, "n", "<CR>", function()
-    local t = s.targets[api.nvim_win_get_cursor(0)[1]]
-    if t and not s.state.room then
-      act(s, "join", { id = t.item.id })
-    end
-  end, "選んだ部屋に入る")
-  map(buf, "n", "c", function()
-    if not s.synced or s.state.room then
-      return
-    end
-    vim.ui.select(
-      { false, true },
-      { prompt = "部屋の履歴（変更不可）", format_item = policy },
-      function(history)
-        if history == nil or current ~= s or s.state.room then
-          return
-        end
-        draft(s, " 部屋の名前 · Enter 作成 ", function(name, accepted)
-          if not s.state.room then
-            act(s, "rooms", { name = vim.trim(name), history = history }, accepted)
-          end
-        end, false)
-      end
-    )
-  end, "履歴設定を選んで部屋を作る")
-  map(buf, "n", "i", function()
-    if not s.synced or not s.state.room then
-      return
-    end
-    local room = s.state.room
-    draft(s, " 発言 · Enter 送信 / Ctrl-J 改行 ", function(text, accepted)
-      if s.state.room == room then
-        act(s, "send", { text = text }, accepted)
-      end
-    end, true)
-  end, "発言を書く")
-  map(buf, "n", "b", function()
-    if s.state and s.state.room then
-      act(s, "leave", vim.empty_dict())
-    end
-  end, "退室してロビーに戻る")
-  map(buf, "n", "x", function()
-    local t = s.targets[api.nvim_win_get_cursor(0)[1]]
-    if t and s.state.room and t.item.mine then
-      act(s, "retract", { id = t.item.id })
-    end
-  end, "自分の発言を取り消す")
   render(s)
   local function failure(err)
     if current == s then
-      s.synced, s.ready, s.offline = false, false, err
+      s.synced, s.ready, s.offline, s.route = false, false, err, nil
+      s.client = nil
+      if s.timer then
+        vim.fn.timer_stop(s.timer)
+        s.timer = nil
+      end
       render(s)
     end
   end
-  local client, err = require("engawa.client").start(function()
+  local client, err = require("engawa.client").start(scope, function()
     s.ready = true
     vim.schedule(function()
       refresh(s)
@@ -340,6 +429,95 @@ function M.open()
       refresh(s)
     end, { ["repeat"] = -1 })
   end
+end
+
+bind = function(s, t)
+  local buf = s.buf
+  map(buf, "n", "q", function()
+    local ok = pcall(api.nvim_win_close, 0, false)
+    if not ok then
+      api.nvim_buf_delete(buf, { force = true })
+    end
+  end, t.close_dashboard)
+  map(buf, "n", "<CR>", function()
+    local target = s.targets[api.nvim_win_get_cursor(0)[1]]
+    if target and not s.state.room then
+      act(s, "join", { id = target.item.id })
+    end
+  end, t.join)
+  map(buf, "n", "c", function()
+    if not s.synced or s.state.room then
+      return
+    end
+    vim.ui.select({ false, true }, {
+      prompt = t.history_prompt,
+      format_item = function(history)
+        return policy(t, history)
+      end,
+    }, function(history)
+      if history == nil or current ~= s or s.state.room then
+        return
+      end
+      draft(s, t.create_title, function(name, accepted)
+        if not s.state.room then
+          act(s, "rooms", { name = vim.trim(name), history = history }, accepted)
+        end
+      end, false)
+    end)
+  end, t.create)
+  map(buf, "n", "i", function()
+    if not s.synced or not s.state.room then
+      return
+    end
+    local room = s.state.room
+    draft(s, t.send_title, function(text, accepted)
+      if s.state.room == room then
+        act(s, "send", { text = text }, accepted)
+      end
+    end, true)
+  end, t.compose)
+  map(buf, "n", "b", function()
+    if s.state and s.state.room then
+      act(s, "leave", vim.empty_dict())
+    end
+  end, t.leave)
+  local function owned_room()
+    if s ~= current or not s.synced or s.route then
+      return
+    end
+    for _, room in ipairs(s.state.rooms) do
+      if room.id == s.state.room and room.owned == true then
+        return room.id
+      end
+    end
+  end
+  map(buf, "n", "R", function()
+    local id = owned_room()
+    if id then
+      draft(s, t.rename_title, function(name, accepted)
+        if owned_room() == id then
+          act(s, "rename", { id = id, name = vim.trim(name) }, accepted)
+        end
+      end, false)
+    end
+  end, t.rename)
+  map(buf, "n", "D", function()
+    local id = owned_room()
+    if not id or (s.draft and api.nvim_buf_is_valid(s.draft)) then
+      return
+    end
+    vim.ui.select({ t.cancel, t.close }, { prompt = t.close_prompt }, function(choice)
+      if choice == t.close and owned_room() == id and not (s.draft and api.nvim_buf_is_valid(s.draft)) then
+        act(s, "close", { id = id })
+      end
+    end)
+  end, t.close_owned)
+  map(buf, "n", "x", function()
+    local target = s.targets[api.nvim_win_get_cursor(0)[1]]
+    if target and s.state.room and target.item.mine and target.item.retractable ~= false then
+      act(s, "retract", { id = target.item.id })
+    end
+  end, t.retract)
 end
 
 return M
