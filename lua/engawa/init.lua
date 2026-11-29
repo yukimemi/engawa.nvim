@@ -57,9 +57,9 @@ local function render(s)
       add("  まだ発言は届いていません。")
     end
     for _, message in ipairs(state.messages) do
-      local author = message.mine and "自分" or line(message.author or "匿名")
+      local author = line(message.author or "名無しさん")
       for i, part in ipairs(vim.split(message.text, "\n", { plain = true })) do
-        local prefix = i == 1 and ("  " .. author .. " │ ") or "       │ "
+        local prefix = i == 1 and ((message.mine and "自分 │ " or "     │ ") .. author .. " │ ") or "       │ "
         add(prefix .. line(part), message, message.id .. ":" .. i)
       end
     end

@@ -6,6 +6,12 @@ local function run()
   assert(vim.env.ENGAWA_BIN, "ENGAWA_BIN is required")
   vim.g.engawa_command = vim.env.ENGAWA_BIN
   vim.env.ENGAWA_DATA_DIR = dir
+  local identity = arg[1] == "--identity"
+  if identity then
+    vim.fn.mkdir(dir, "p")
+    vim.env.ENGAWA_CONFIG = dir .. "/config.toml"
+    vim.fn.writefile({ "[identity]", 'name = "ゆき"', "trip = true" }, vim.env.ENGAWA_CONFIG)
+  end
   -- A nonempty, explicitly supplied local seed also enables browser interoperability tests.
   if vim.env.ENGAWA_PEER == nil then
     vim.env.ENGAWA_PEER = ""
@@ -47,6 +53,9 @@ local function run()
   keys("<CR>")
   visible("二行目")
   visible("こんにちは、縁側")
+  if identity then
+    visible("自分 │ ゆき ◆")
+  end
   assert(api.nvim_get_current_buf() == chat)
   api.nvim_win_set_cursor(0, { row("こんにちは、縁側"), 0 })
   keys("x")
