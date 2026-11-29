@@ -48,6 +48,127 @@ local function session_with_args(expected)
   return latest and vim.deep_equal(vim.list_slice(latest.argv, 2), expected)
 end
 
+local function moderation(request)
+  local name = "moderation fixture"
+  local match, other_case, other_char = "subject: A.b", "subject: a.b", "subject: Axb"
+  request("rooms", { name = name, history = true })
+  for _, body in ipairs({ match, other_case, other_char }) do
+    request("send", { text = body })
+  end
+  local state = request("state")
+  local sender = state.messages[1].sender_key
+  assert(#sender == 64 and sender:match("^[0-9a-f]+$"))
+  local command = "Engawa home #" .. state.room
+  enter(command)
+  room(name)
+  visible(match)
+  visible(other_case)
+  visible(other_char)
+  local pending
+  vim.ui.select = function(items, opts, callback)
+    assert(not pending, "unexpected second menu")
+    pending = { items = items, opts = opts, callback = callback }
+  end
+  local function pick(label)
+    local menu = assert(pending, "expected menu for " .. label)
+    pending = nil
+    for _, item in ipairs(menu.items) do
+      if (menu.opts.format_item and menu.opts.format_item(item) or item) == label then
+        menu.callback(item)
+        return
+      end
+    end
+    error("missing menu action: " .. label)
+  end
+  local function on_message(body)
+    for row, value in ipairs(api.nvim_buf_get_lines(dashboard, 0, -1, false)) do
+      if value:find(body, 1, true) then
+        api.nvim_win_set_cursor(0, { row, 0 })
+        keys("m")
+        return
+      end
+    end
+    error("missing message: " .. body)
+  end
+  local function submit(value)
+    assert(api.nvim_get_current_buf() ~= dashboard)
+    api.nvim_buf_set_lines(0, 0, -1, false, { value })
+    keys("<CR>")
+    until_true("draft not accepted", function()
+      return api.nvim_get_current_buf() == dashboard
+    end)
+  end
+  local function hidden(body)
+    until_true("dashboard still showed " .. body, function()
+      return not shows(body)
+    end)
+  end
+
+  keys("i")
+  submit("my unrelated post")
+  visible("my unrelated post")
+  on_message("my unrelated post")
+  assert(not pending, "own posting key was selectable")
+  on_message(match)
+  assert(pending.opts.prompt:find(sender, 1, true))
+  pick("ミュート")
+  hidden(match)
+  assert(shows("my unrelated post") and not shows(other_case), "mute did not target just the fixture key")
+  keys("M")
+  pick("ミュートを解除: " .. sender)
+  visible(match)
+
+  on_message(match)
+  pick("ブロック")
+  pick("キャンセル")
+  assert(shows(match))
+  on_message(match)
+  pick("ブロック")
+  local stale = pending
+  pending = nil
+  vim.keymap.del("n", "m", { buffer = dashboard })
+  vim.keymap.del("n", "c", { buffer = dashboard })
+  keys("b")
+  visible("<Enter> 入室")
+  assert(vim.fn.maparg("c", "n") == "", "leaving the room rebound an unrelated dashboard key")
+  assert(vim.fn.maparg("M", "n") == "", "moderation key leaked outside a room")
+  enter(command)
+  room(name)
+  visible(match)
+  stale.callback("ブロック")
+  on_message(match)
+  pick("ブロック")
+  assert(pending.opts.prompt:find(sender, 1, true))
+  pick("ブロック")
+  hidden(match)
+  assert(shows("my unrelated post"))
+  keys("M")
+  pick("ブロックを解除: " .. sender)
+  visible(match)
+
+  keys("M")
+  pick("フィルターする語句を追加")
+  submit("  A.b  ")
+  hidden(match)
+  assert(shows(other_case) and shows(other_char), "word filter was not literal and case-sensitive")
+  assert(#request("state").moderation.words == 0, "word filter reached the other profile")
+  enter("Engawa #雑談")
+  room("雑談")
+  keys("M")
+  assert(pending and #pending.items == 1, "word filter leaked into another room")
+  pending.callback(nil)
+  pending = nil
+  enter("Engawa public #雑談")
+  room("雑談")
+  enter(command)
+  room(name)
+  visible(other_case)
+  assert(not shows(match), "word filter was lost on restart")
+  keys("M")
+  pick("語句を削除: A.b")
+  visible(match)
+end
+
 local function run()
   vim.g.engawa_language = "ja"
   vim.opt.runtimepath:prepend(vim.fn.getcwd())
@@ -103,6 +224,10 @@ local function run()
   -- Every dashboard, including the explicit public scope, can discover only our fixture.
   vim.env.ENGAWA_PEER = seed
   vim.env.ENGAWA_DATA_DIR = root .. "/editor"
+  if arg[1] == "--moderation" then
+    moderation(request)
+    return
+  end
   enter("Engawa")
   visible("local peer ")
   assert(session_with_args({ "serve", "--stdio" }), "bare :Engawa must work with legacy binary argv")
@@ -206,4 +331,8 @@ for index, status in ipairs(vim.fn.jobwait(jobs, 6000)) do
 end
 vim.fn.delete(root, "rf")
 assert(ok, err)
-print("PASS: loopback editor scope isolation, delayed room navigation, draft protection and owner actions")
+if arg[1] == "--moderation" then
+  print("PASS: signed-key mute/block/allow, stale confirmations, literal filters and persistent room isolation")
+else
+  print("PASS: loopback editor scope isolation, delayed room navigation, draft protection and owner actions")
+end

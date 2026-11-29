@@ -20,6 +20,8 @@ T["an unavailable node leaves one private dashboard that can be closed and reope
   eq(text:find("engawa not found. Check PATH or g:engawa_command.", 1, true) ~= nil, true)
   eq(text:find("Veranda  /  Choose a room", 1, true) ~= nil, true)
   eq(vim.fn.maparg("b", "n", false, true).desc, "Leave the room and return to the veranda")
+  eq(vim.fn.maparg("M", "n"), "")
+  eq(vim.fn.maparg("m", "n"), "")
 
   api.nvim_set_current_win(original)
   vim.cmd("Engawa")

@@ -20,7 +20,7 @@ jobs:
       - name: Exercise the dashboard with the released node
         env:
           GH_TOKEN: ${{ github.token }}
-          ENGAWA_VERSION: v0.7.0
+          ENGAWA_VERSION: v0.8.0
         run: |
           gh release download "$ENGAWA_VERSION" --repo yukimemi/engawa \
             --pattern engawa-x86_64-unknown-linux-musl.tar.gz --dir "$RUNNER_TEMP"
@@ -28,3 +28,4 @@ jobs:
           export ENGAWA_BIN="$RUNNER_TEMP/engawa"
           nvim --headless -u NONE -l tests/smoke.lua --identity
           nvim --headless -u NONE -l tests/navigation.lua
+          nvim --headless -u NONE -l tests/navigation.lua --moderation

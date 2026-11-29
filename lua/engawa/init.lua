@@ -1,7 +1,7 @@
 local api = vim.api
 local i18n = require("engawa.i18n")
 local M, current = {}, nil
-local bind
+local bind, bind_rules
 
 local function private_buffer()
   local buf = api.nvim_create_buf(false, true)
@@ -38,6 +38,20 @@ local function render(s)
   end
   local state = s.state
   local t = i18n.get(state and state.language)
+  local rules = state and state.room and state.moderation
+  local has_rules = type(rules) == "table"
+    and type(rules.muted) == "table"
+    and type(rules.blocked) == "table"
+    and type(rules.words) == "table"
+  if has_rules ~= s.has_rules or t ~= s.text then
+    if has_rules then
+      bind_rules(s, t)
+    elseif s.has_rules then
+      pcall(api.nvim_buf_del_keymap, s.buf, "n", "m")
+      pcall(api.nvim_buf_del_keymap, s.buf, "n", "M")
+    end
+    s.has_rules = has_rules
+  end
   if t ~= s.text then
     s.text = t
     bind(s, t)
@@ -61,6 +75,9 @@ local function render(s)
     end
     add("  " .. (room and ("#" .. line(room.name) .. "  /  " .. policy(t, room.history)) or t.current_room))
     add("  " .. t.room_keys)
+    if has_rules then
+      add("  " .. t.moderation_keys)
+    end
     if room and room.owned == true then
       add("  " .. t.owner_keys)
     end
@@ -190,9 +207,12 @@ local function refresh(s)
     local changed = err ~= s.offline or (not err and not vim.deep_equal(s.state, state))
     s.synced, s.offline = not err, err
     if not err then
-      if s.state and s.state.room ~= state.room and s.draft and api.nvim_buf_is_valid(s.draft) then
-        s.stale_draft = true
-        vim.notify(i18n.get(state.language).stale_warning, vim.log.levels.WARN)
+      if s.state and s.state.room ~= state.room then
+        s.epoch = s.epoch + 1
+        if s.draft and api.nvim_buf_is_valid(s.draft) then
+          s.stale_draft = true
+          vim.notify(i18n.get(state.language).stale_warning, vim.log.levels.WARN)
+        end
       end
       s.state = state
       if s.route then
@@ -429,6 +449,75 @@ function M.open(args)
       refresh(s)
     end, { ["repeat"] = -1 })
   end
+end
+
+local function moderation_menu(s, t, sender)
+  local room, epoch = s.state.room, s.epoch
+  local function active()
+    return current == s and s.synced and not s.route and s.has_rules and s.state.room == room
+  end
+  local function available()
+    return active() and s.epoch == epoch and not (s.draft and api.nvim_buf_is_valid(s.draft))
+  end
+  local function submit(action, value, accepted)
+    if active() then
+      act(s, "moderate", { room = room, action = action, value = value }, accepted)
+    end
+  end
+  if not available() then
+    return
+  end
+  if sender then
+    vim.ui.select({ t.mute, t.block }, { prompt = t.sender_prompt:format(sender) }, function(choice)
+      if not available() then
+        return
+      elseif choice == t.mute then
+        submit("mute", sender)
+      elseif choice == t.block then
+        vim.ui.select({ t.cancel, t.block }, { prompt = t.block_prompt:format(sender) }, function(confirmed)
+          if confirmed == t.block and available() then
+            submit("block", sender)
+          end
+        end)
+      end
+    end)
+    return
+  end
+  local items = { { label = t.add_word } }
+  for _, group in ipairs({ "muted", "blocked", "words" }) do
+    for _, value in ipairs(s.state.moderation[group]) do
+      items[#items + 1] = { group = group, value = value, label = t[group]:format(line(value)) }
+    end
+  end
+  vim.ui.select(items, {
+    prompt = t.rules_prompt,
+    format_item = function(item)
+      return item.label
+    end,
+  }, function(item)
+    if not item or not available() then
+      return
+    elseif not item.group then
+      draft(s, t.word_title, function(word, accepted)
+        submit("add_word", word, accepted)
+      end, false)
+    elseif vim.tbl_contains(s.state.moderation[item.group], item.value) then
+      submit(item.group == "words" and "remove_word" or "allow", item.value)
+    end
+  end)
+end
+
+bind_rules = function(s, t)
+  map(s.buf, "n", "m", function()
+    local target = s.targets[api.nvim_win_get_cursor(0)[1]]
+    local key = target and not target.item.mine and target.item.sender_key
+    if type(key) == "string" and #key == 64 and key:match("^[0-9a-f]+$") then
+      moderation_menu(s, t, key)
+    end
+  end, t.sender_rules)
+  map(s.buf, "n", "M", function()
+    moderation_menu(s, t)
+  end, t.rules_prompt)
 end
 
 bind = function(s, t)
