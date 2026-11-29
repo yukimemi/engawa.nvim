@@ -49,7 +49,7 @@ local function run()
   keys("i")
   local draft = api.nvim_get_current_buf()
   assert(draft ~= chat and not vim.bo[draft].swapfile and not vim.bo[draft].undofile)
-  assert(vim.fn.maparg("<CR>", "i", false, true).buffer ~= 1)
+  assert(vim.fn.maparg("<CR>", "i", false, true).desc == (identity and "改行する" or "Insert a line break"))
   assert(vim.fn.maparg("<CR>", "n", false, true).desc == (identity and "発言を送信する" or "Send message"))
   api.nvim_buf_set_lines(draft, 0, -1, false, { "こんにちは、縁側", "二行目" })
   -- Let one full polling interval pass with the draft open.

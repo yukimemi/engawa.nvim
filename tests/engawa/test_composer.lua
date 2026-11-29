@@ -79,7 +79,8 @@ local function with_room(test)
 end
 
 T["insert Enter breaks the line; normal Enter sends multiline text"] = function()
-  with_room(function(ctx)
+  vim.keymap.set("i", "<CR>", "<Nop>")
+  local ok, err = pcall(with_room, function(ctx)
     local draft, keys, sent = ctx.draft, ctx.keys, ctx.sent
     eq(vim.fn.maparg("<C-j>", "i", false, true), {})
     vim.cmd("stopinsert")
@@ -90,6 +91,8 @@ T["insert Enter breaks the line; normal Enter sends multiline text"] = function(
     eq(sent, { "一行目\nsecond" })
     eq(api.nvim_get_current_buf(), ctx.dashboard)
   end)
+  vim.keymap.del("i", "<CR>")
+  assert(ok, err)
 end
 
 T["composer grows with lines and wraps, scrolls at cap and shrinks on deletion"] = function()

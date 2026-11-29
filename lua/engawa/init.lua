@@ -323,6 +323,9 @@ local function draft(s, title, submit, multiline, initial)
     end
   end
   map(buf, multiline and "n" or { "n", "i" }, "<CR>", accept, multiline and s.text.send or s.text.accept)
+  if multiline then
+    map(buf, "i", "<CR>", "<CR>", s.text.newline)
+  end
   map(buf, "n", "q", function()
     close_draft(buf)
   end, s.text.discard)
