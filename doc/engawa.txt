@@ -6,6 +6,14 @@
                             room ID. A name must be unique across both lists.
                             Omit the veranda to stay in the current one.
 
+MESSAGE COMPOSER                                  *engawa-composer*
+
+Press i in a room to write a message. Insert-mode <Enter> inserts a line
+break. Press <Esc> then <Enter> in Normal mode to send the entire draft,
+or q in Normal mode to discard it. The popup grows with the draft and
+scrolls when it reaches its height limit. Other prompts accept <Enter>
+in either mode.
+
 ROOM PREFERENCES                               *engawa-room-preferences*
 
 Press P on a room in either list, or inside a room. The personal settings

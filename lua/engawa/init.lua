@@ -246,19 +246,66 @@ local function draft(s, title, submit, multiline, initial)
   if initial ~= nil then
     api.nvim_buf_set_lines(buf, 0, -1, false, { initial })
   end
-  local width = math.max(1, math.min(64, vim.o.columns - 4))
-  local height = math.max(1, math.min(multiline and 4 or 1, vim.o.lines - 5))
-  api.nvim_open_win(buf, true, {
-    relative = "editor",
-    style = "minimal",
-    border = "rounded",
-    title = { { fit(title, width - 2), "EngawaFloatTitle" } },
-    width = width,
-    height = height,
-    row = math.floor((vim.o.lines - height) / 2) - 1,
-    col = math.floor((vim.o.columns - width) / 2) - 1,
+  local function geometry(height)
+    local available = math.max(1, vim.o.lines - math.max(1, vim.o.cmdheight) - 2)
+    local width = math.max(1, math.min(64, vim.o.columns - 4))
+    local minimum = math.min(available, multiline and 4 or 1)
+    local maximum = multiline and math.max(minimum, math.floor(available * 0.4)) or minimum
+    height = math.max(minimum, math.min(maximum, height))
+    return {
+      relative = "editor",
+      title = { { fit(title, math.max(0, width - 2)), "EngawaFloatTitle" } },
+      width = width,
+      height = height,
+      row = math.max(0, math.floor((available - height) / 2)),
+      col = math.max(0, math.floor((vim.o.columns - width - 2) / 2)),
+    }
+  end
+  local config = geometry(1)
+  local win = api.nvim_open_win(
+    buf,
+    true,
+    vim.tbl_extend("force", config, {
+      style = "minimal",
+      border = "rounded",
+    })
+  )
+  vim.wo[win].winhighlight = "NormalFloat:EngawaFloat,FloatBorder:EngawaFloatBorder,FloatTitle:EngawaFloatTitle"
+  if multiline then
+    vim.wo[win].wrap, vim.wo[win].smoothscroll = true, true
+  end
+  local function layout()
+    if not api.nvim_win_is_valid(win) or not api.nvim_buf_is_valid(buf) then
+      return
+    end
+    local next_config = geometry(config.height)
+    if not vim.deep_equal(config, next_config) then
+      api.nvim_win_set_config(win, next_config)
+      config = next_config
+    end
+    if multiline then
+      next_config = geometry(api.nvim_win_text_height(win, {}).all)
+      if not vim.deep_equal(config, next_config) then
+        api.nvim_win_set_config(win, next_config)
+        config = next_config
+      end
+    end
+  end
+  local resize = api.nvim_create_autocmd("VimResized", { callback = layout })
+  api.nvim_create_autocmd("BufWipeout", {
+    buffer = buf,
+    once = true,
+    callback = function()
+      api.nvim_del_autocmd(resize)
+    end,
   })
-  vim.wo.winhighlight = "NormalFloat:EngawaFloat,FloatBorder:EngawaFloatBorder,FloatTitle:EngawaFloatTitle"
+  if multiline then
+    api.nvim_create_autocmd({ "TextChanged", "TextChangedI", "TextChangedP" }, {
+      buffer = buf,
+      callback = layout,
+    })
+  end
+  layout()
   s.stale_draft = false
   local function accept()
     if s.stale_draft then
@@ -275,9 +322,9 @@ local function draft(s, title, submit, multiline, initial)
       end)
     end
   end
-  map(buf, { "n", "i" }, "<CR>", accept, s.text.accept)
+  map(buf, multiline and "n" or { "n", "i" }, "<CR>", accept, multiline and s.text.send or s.text.accept)
   if multiline then
-    map(buf, "i", "<C-j>", "<CR>", s.text.newline)
+    map(buf, "i", "<CR>", "<CR>", s.text.newline)
   end
   map(buf, "n", "q", function()
     close_draft(buf)

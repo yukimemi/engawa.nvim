@@ -82,7 +82,7 @@ end
 local function submit(value)
   assert(api.nvim_get_current_buf() ~= dashboard, "expected a private scratch input")
   api.nvim_buf_set_lines(0, 0, -1, false, { value })
-  keys("<CR>")
+  keys("<Esc><CR>")
   until_true("accepted draft did not close", function()
     return api.nvim_get_current_buf() == dashboard
   end)

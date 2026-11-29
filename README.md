@@ -65,8 +65,9 @@ Personal room settings require Engawa v0.9.0 or later. Older nodes keep their or
 | Room list, hidden list, or room | `P` | View the official name and ID, set a private alias, mute, block, or restore this room. |
 | Your own room | `R` / `D` | Rename / close the room for everyone. These owner actions are separate from `P`. |
 | Room | `i` | Open a private scratch buffer in Insert mode to compose a message. |
-| Draft | `Enter` | Send (or create the room), in Insert or Normal mode. |
-| Message draft | `Ctrl-J` in Insert mode | Insert a line break without sending. |
+| Message draft | `Enter` in Insert mode | Insert a line break. The composer grows with the draft and scrolls when full. |
+| Message draft | `Enter` in Normal mode | Send the message. Press `Esc` first if typing. |
+| Other prompts | `Enter` | Confirm, in Insert or Normal mode. |
 | Draft | `Esc`, then `q` | Discard the draft. `Esc` alone switches to Normal mode for editing. |
 | Room | `x` on your message | Withdraw it. Other participants' messages cannot be withdrawn by you. |
 | Room | `m` on someone else's message | Mute or block that posting key in this room. Blocking requires a second confirmation. |
