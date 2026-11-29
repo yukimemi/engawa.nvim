@@ -10,6 +10,13 @@ permissions:
 
 jobs:
   smoke:
+    strategy:
+      matrix:
+        include:
+          - version: v0.9.0
+            room_prefs: true
+          - version: v0.8.0
+            room_prefs: false
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
@@ -20,7 +27,7 @@ jobs:
       - name: Exercise the dashboard with the released node
         env:
           GH_TOKEN: ${{ github.token }}
-          ENGAWA_VERSION: v0.9.0
+          ENGAWA_VERSION: ${{ matrix.version }}
         run: |
           gh release download "$ENGAWA_VERSION" --repo yukimemi/engawa \
             --pattern engawa-x86_64-unknown-linux-musl.tar.gz --dir "$RUNNER_TEMP"
@@ -29,4 +36,8 @@ jobs:
           nvim --headless -u NONE -l tests/smoke.lua --identity
           nvim --headless -u NONE -l tests/navigation.lua
           nvim --headless -u NONE -l tests/navigation.lua --moderation
-          nvim --headless -u NONE -l tests/navigation.lua --room-prefs
+      - name: Exercise personal room settings
+        if: matrix.room_prefs
+        env:
+          ENGAWA_BIN: ${{ runner.temp }}/engawa
+        run: nvim --headless -u NONE -l tests/navigation.lua --room-prefs
