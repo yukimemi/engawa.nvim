@@ -46,14 +46,6 @@ local function render(s)
   if s ~= current then
     return
   end
-  local rows, targets, keys = {}, {}, {}
-  local function add(text, target, key)
-    rows[#rows + 1] = text
-    if target then
-      targets[#rows] = { item = target, key = key }
-      keys[key] = #rows
-    end
-  end
   local state = s.state
   local t = i18n.get(state and state.language)
   local rules = state and state.room and state.moderation
@@ -83,72 +75,8 @@ local function render(s)
     s.text = t
     bind(s, t)
   end
-  add("  engawa  /  " .. (s.scope.name or t.veranda))
-  add("  " .. line(s.offline or (state and i18n.status(state, t)) or t.starting))
-  if s.error then
-    add("  ! " .. line(s.error))
-  end
-  if s.route then
-    add("  " .. t.searching:format(s.route.room))
-  end
-  add("")
-  if state and state.room then
-    local room = find_room(state, state.room)
-    add("  " .. (room and ("#" .. display_name(room) .. "  /  " .. policy(t, room.history)) or t.current_room))
-    if room and room.alias then
-      add("  " .. t.official:format(line(room.name)))
-    end
-    if room and room.visibility == "muted" then
-      add("  " .. t.room_muted)
-    end
-    add("  " .. t.room_keys)
-    if has_prefs and room then
-      add("  " .. t.pref_key)
-    end
-    if has_rules then
-      add("  " .. t.moderation_keys)
-    end
-    if room and room.owned == true then
-      add("  " .. t.owner_keys)
-    end
-    add("")
-    add("  " .. t.messages)
-    if #state.messages == 0 then
-      add("  " .. t.empty_messages)
-    end
-    for _, message in ipairs(state.messages) do
-      local author = line(message.author or t.anonymous)
-      for i, part in ipairs(vim.split(message.text, "\n", { plain = true })) do
-        local prefix = i == 1 and ((message.mine and t.me .. " │ " or "     │ ") .. author .. " │ ")
-          or "       │ "
-        add(prefix .. line(part), message, message.id .. ":" .. i)
-      end
-    end
-  else
-    add("  " .. (s.hidden and t.hidden_rooms or t.room_list))
-    add("  " .. (s.hidden and t.hidden_keys or t.veranda_keys))
-    if has_prefs then
-      add("  " .. t.pref_key .. (s.hidden and "" or "   " .. t.hidden_key))
-    end
-    add("")
-    local rooms = state and (s.hidden and state.hidden_rooms or state.rooms)
-    if rooms and #rooms == 0 then
-      add("  " .. (s.hidden and t.empty_hidden or t.empty_rooms))
-    end
-    for _, room in ipairs(rooms or {}) do
-      local status
-      if s.hidden then
-        status = room.visibility == "blocked" and t.room_blocked or t.room_muted
-      elseif room.active then
-        status = t.active
-      end
-      add(
-        "  #" .. display_name(room) .. "  /  " .. policy(t, room.history) .. (status and "  /  " .. status or ""),
-        room,
-        room.id
-      )
-    end
-  end
+  local room = state and find_room(state, state.room)
+  local rows, targets, keys, hl = require("engawa.view").build(s, t, room, has_rules, has_prefs)
 
   local old = s.rows
   local head, tail = 0, 0
@@ -177,6 +105,7 @@ local function render(s)
     end
   end
   s.rows, s.targets = rows, targets
+  require("engawa.highlights").paint(s.buf, hl)
 end
 
 local function close_draft(buf)
@@ -294,6 +223,13 @@ act = function(s, op, data, done)
   end)
 end
 
+local function fit(text, width)
+  while vim.fn.strdisplaywidth(text) > width and text ~= "" do
+    text = vim.fn.strcharpart(text, 0, vim.fn.strchars(text) - 1)
+  end
+  return text
+end
+
 local function draft(s, title, submit, multiline, initial)
   if current ~= s or s.route then
     return
@@ -316,12 +252,13 @@ local function draft(s, title, submit, multiline, initial)
     relative = "editor",
     style = "minimal",
     border = "rounded",
-    title = title,
+    title = { { fit(title, width - 2), "EngawaFloatTitle" } },
     width = width,
     height = height,
     row = math.floor((vim.o.lines - height) / 2) - 1,
     col = math.floor((vim.o.columns - width) / 2) - 1,
   })
+  vim.wo.winhighlight = "NormalFloat:EngawaFloat,FloatBorder:EngawaFloatBorder,FloatTitle:EngawaFloatTitle"
   s.stale_draft = false
   local function accept()
     if s.stale_draft then
@@ -450,7 +387,9 @@ function M.open(args)
   if previous and api.nvim_buf_is_valid(previous) then
     api.nvim_buf_delete(previous, { force = true })
   end
+  require("engawa.highlights").setup()
   local wo = vim.wo
+  wo.winhighlight = "CursorLine:EngawaSelected"
   wo.number, wo.relativenumber, wo.spell = false, false, false
   wo.wrap, wo.linebreak, wo.cursorline = true, true, true
   wo.signcolumn, wo.foldmethod, wo.foldenable = "no", "manual", false
