@@ -57,6 +57,8 @@ Inside a room you own, press `R` to rename it (`Enter` confirms), or `D` and cho
 | Message draft | `Ctrl-J` in Insert mode | Insert a line break without sending. |
 | Draft | `Esc`, then `q` | Discard the draft. `Esc` alone switches to Normal mode for editing. |
 | Room | `x` on your message | Withdraw it. Other participants' messages cannot be withdrawn by you. |
+| Room | `m` on someone else's message | Mute or block that posting key in this room. Blocking requires a second confirmation. |
+| Room | `M` | List local rules. Select a muted or blocked key to allow it, select a word to remove its filter, or add a literal word. |
 | Room | `b` | Leave and return to the veranda. |
 | Veranda or room | `q` | Close the Engawa window. Closing its last view ends the local session. |
 
@@ -69,6 +71,9 @@ The room list and conversation refresh automatically. You can read older lines, 
 - **Live only:** Messages already received stay in your session's memory when you switch rooms on a veranda. You won't receive new messages from rooms you've left. Closing the session discards the cache; the node doesn't save the text to SQLite.
 - **With history:** When another peer has the history, you can sync its most recent 200 posts per room within seven days, across all authors. The desktop node can optionally keep more on this device (`[history] days` and `posts`); this doesn't increase what other peers can fetch.
 - Each room belongs to one veranda and its history policy cannot change. Participants can record what they receive. Anonymity means no account or public real name, not IP anonymity. Withdrawal cannot erase screenshots or backups.
+- Local rules are saved by the node for this profile, veranda and room. They aren't shared with peers. **Mute** hides a key's posts without changing stored or shared history. **Block** also discards incoming posts from that key and withholds its posts from peer history requests; it isn't a network ban and doesn't stop transport forwarding. Allowing the key reveals posts still held locally. Withdrawals are always honored.
+- Word filters hide messages containing the exact, case-sensitive text in their **body**, not their author name. Removing a filter restores matching posts still held locally. Each room allows 32 distinct filters (1–96 UTF-8 bytes after trimming) and 128 muted or blocked keys in total. Rules target signing keys, not people; changing keys bypasses a key rule. Older nodes without local rules don't show these controls.
+- Moderation-capable nodes also limit bursts from a single signing key in a room: up to 5 distinct posts per 10-second bucket and 30 per 10-minute bucket. The node uses signed UTC post times, not the time it receives a batch of history. This is a local limit, not a global quota per person.
 
 The plugin starts `engawa serve --stdio` for this session and closes its stdin on cleanup. You do not have to run a server first. Requests go to its loopback HTTP address through `curl`, with the bearer token and request body passed via stdin rather than the command line. The chat and draft buffers have swap, undo and modelines disabled; no transcript file is written by the plugin. Other plugins, manual yanks, terminal capture, and your operating system are outside these guarantees.
 
@@ -86,3 +91,5 @@ To exercise the full chat flow, point `ENGAWA_BIN` at a real executable. Leave `
 ```sh
 ENGAWA_BIN="$(command -v engawa)" nvim --headless -u NONE -l tests/smoke.lua
 ```
+
+With a moderation-capable node, `ENGAWA_BIN="$(command -v engawa)" nvim --headless -u NONE -l tests/navigation.lua --moderation` exercises room-scoped moderation using a private loopback peer.
