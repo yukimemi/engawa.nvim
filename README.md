@@ -50,6 +50,8 @@ The lobby and conversation refresh automatically. You can read older lines, edit
 
 ## History and privacy
 
+`:Engawa` uses the desktop node's `config.toml`; no Lua setting is needed for a handle. With a node that supports handles, set `[identity]`, `name = "ゆき"` and optionally `trip = true` in that section, then reopen the session. Omit the section to post as `名無しさん`. A `◆` mark identifies the same signing key across rooms on this veranda, not a real-world person. The separate `自分` column marks only your own messages.
+
 - **その場だけ** (live only): the node keeps received messages in memory while you are in the room; it does not save their text to SQLite.
 - **あとから読める** (retained): participating nodes can keep up to 200 messages per room for up to seven days. Past messages arrive when a peer with that history is available; the displayed list is what your node has received, not a complete archive.
 - The room's history policy cannot be changed. Rooms are public, and anonymity here means no account or public real name, not IP anonymity. Withdrawal asks other clients to remove a message; it cannot erase screenshots or copies.
