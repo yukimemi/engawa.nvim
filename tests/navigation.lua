@@ -126,6 +126,7 @@ local function moderation(request)
   pick("ブロック")
   local stale = pending
   pending = nil
+  vim.keymap.del("n", "m", { buffer = dashboard })
   keys("b")
   visible("<Enter> 入室")
   assert(vim.fn.maparg("M", "n") == "", "moderation key leaked outside a room")

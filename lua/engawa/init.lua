@@ -41,8 +41,8 @@ local function render(s)
   local has_rules = state and state.room and type(state.moderation) == "table" or false
   if t ~= s.text or has_rules ~= s.has_rules then
     if s.has_rules and not has_rules then
-      vim.keymap.del("n", "m", { buffer = s.buf })
-      vim.keymap.del("n", "M", { buffer = s.buf })
+      pcall(api.nvim_buf_del_keymap, s.buf, "n", "m")
+      pcall(api.nvim_buf_del_keymap, s.buf, "n", "M")
     end
     s.text, s.has_rules = t, has_rules
     bind(s, t)
