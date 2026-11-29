@@ -48,6 +48,46 @@ local function session_with_args(expected)
   return latest and vim.deep_equal(vim.list_slice(latest.argv, 2), expected)
 end
 
+local pending
+
+local function capture_menus()
+  vim.ui.select = function(items, opts, callback)
+    assert(not pending, "unexpected second menu")
+    pending = { items = items, opts = opts, callback = callback }
+  end
+end
+
+local function pick(label)
+  local menu = assert(pending, "expected menu for " .. label)
+  pending = nil
+  for _, item in ipairs(menu.items) do
+    if (menu.opts.format_item and menu.opts.format_item(item) or item) == label then
+      menu.callback(item)
+      return
+    end
+  end
+  error("missing menu action: " .. label)
+end
+
+local function on_row(needle)
+  for row, value in ipairs(api.nvim_buf_get_lines(dashboard, 0, -1, false)) do
+    if value:find(needle, 1, true) then
+      api.nvim_win_set_cursor(0, { row, 0 })
+      return
+    end
+  end
+  error("missing dashboard row: " .. needle)
+end
+
+local function submit(value)
+  assert(api.nvim_get_current_buf() ~= dashboard, "expected a private scratch input")
+  api.nvim_buf_set_lines(0, 0, -1, false, { value })
+  keys("<CR>")
+  until_true("accepted draft did not close", function()
+    return api.nvim_get_current_buf() == dashboard
+  end)
+end
+
 local function moderation(request)
   local name = "moderation fixture"
   local match, other_case, other_char = "subject: A.b", "subject: a.b", "subject: Axb"
@@ -64,39 +104,10 @@ local function moderation(request)
   visible(match)
   visible(other_case)
   visible(other_char)
-  local pending
-  vim.ui.select = function(items, opts, callback)
-    assert(not pending, "unexpected second menu")
-    pending = { items = items, opts = opts, callback = callback }
-  end
-  local function pick(label)
-    local menu = assert(pending, "expected menu for " .. label)
-    pending = nil
-    for _, item in ipairs(menu.items) do
-      if (menu.opts.format_item and menu.opts.format_item(item) or item) == label then
-        menu.callback(item)
-        return
-      end
-    end
-    error("missing menu action: " .. label)
-  end
+  capture_menus()
   local function on_message(body)
-    for row, value in ipairs(api.nvim_buf_get_lines(dashboard, 0, -1, false)) do
-      if value:find(body, 1, true) then
-        api.nvim_win_set_cursor(0, { row, 0 })
-        keys("m")
-        return
-      end
-    end
-    error("missing message: " .. body)
-  end
-  local function submit(value)
-    assert(api.nvim_get_current_buf() ~= dashboard)
-    api.nvim_buf_set_lines(0, 0, -1, false, { value })
-    keys("<CR>")
-    until_true("draft not accepted", function()
-      return api.nvim_get_current_buf() == dashboard
-    end)
+    on_row(body)
+    keys("m")
   end
   local function hidden(body)
     until_true("dashboard still showed " .. body, function()
@@ -169,6 +180,119 @@ local function moderation(request)
   visible(match)
 end
 
+local function preferences(request)
+  local name, alias, renamed = "reading room", "作業用", "new official name"
+  request("rooms", { name = name, history = false })
+  local other = request("state").room
+  enter("Engawa home #" .. other)
+  room(name)
+  keys("b")
+  visible("<Enter> 入室")
+  request("rooms", { name = name, history = true })
+  local id = request("state").room
+  assert(other ~= id)
+  local post = "preserve this post across a room block"
+  request("send", { text = post })
+
+  local function menu(action)
+    keys("P")
+    assert(pending.opts.prompt:find(id, 1, true), "personal settings targeted the wrong room")
+    pick(action)
+  end
+  capture_menus()
+  local command = "Engawa home #" .. id
+  enter(command)
+  room(name)
+  visible(post)
+  visible("P 自分の表示設定")
+  assert(not shows("R 部屋名を変更"))
+  keys("RD")
+  assert(api.nvim_get_current_buf() == dashboard and not pending, "non-owner got a management action")
+  menu("自分用の別名を設定")
+  submit(alias)
+  room(alias)
+  visible("正式名: " .. name)
+  local owner = request("state")
+  assert(owner.room == id)
+  for _, entry in ipairs(owner.rooms) do
+    if entry.id == id then
+      assert(entry.name == name and not entry.alias, "private alias reached the owner")
+    end
+  end
+  menu("部屋をミュート")
+  visible("ミュート中")
+  assert(shows(post) and not shows("R 部屋名を変更"), "mute changed the joined room")
+  keys("b")
+  visible("<Enter> 入室")
+  visible("#" .. name .. "  /")
+  assert(not shows("#" .. alias .. "  /"), "muted room visible in ordinary list")
+  enter("Engawa #" .. name)
+  visible("同名の部屋")
+  assert(shows(id) and shows(other), "a hidden match was silently ignored")
+  keys("H")
+  visible("この縁側で非表示の部屋")
+  on_row("#" .. alias .. "  /")
+  assert(not shows("#" .. name .. "  /") and not shows("最近活動あり"))
+  keys("<CR>")
+  room(alias)
+  visible(post)
+  request("rename", { id = id, name = renamed })
+  visible("正式名: " .. renamed)
+  menu("部屋をブロック")
+  local stale = pending
+  pending = nil
+  keys("b")
+  visible("<Enter> 入室")
+  request("rename", { id = other, name = alias })
+  visible("#" .. alias .. "  /")
+  enter("Engawa #" .. alias)
+  visible("同名の部屋")
+  assert(shows(id) and shows(other), "an official name shadowed a local alias")
+  request("rename", { id = other, name = name })
+  visible("#" .. name .. "  /")
+  enter("Engawa #" .. alias)
+  room(alias)
+  stale.callback("部屋をブロック")
+  menu("部屋をブロック")
+  pick("キャンセル")
+  room(alias)
+  menu("部屋をブロック")
+  pick("部屋をブロック")
+  visible("<Enter> 入室")
+  assert(not shows(post) and not shows("#" .. alias .. "  /"), "block did not leave and hide the room")
+  enter("Engawa #" .. id)
+  visible("ブロック中の部屋です")
+  assert(not shows("この端末に届いた発言"), "direct ID bypassed a block")
+
+  fixture.close()
+  keys("q")
+  enter(command)
+  visible("ブロック中の部屋です")
+  keys("H")
+  visible("この縁側で非表示の部屋")
+  on_row("#" .. alias .. "  /")
+  assert(shows("ブロック中") and not shows("最近活動あり"))
+  keys("<CR>")
+  visible("ブロック中の部屋です")
+  assert(not shows("この端末に届いた発言"), "hidden list bypassed a block")
+  keys("P")
+  assert(pending.opts.prompt:find(renamed, 1, true) and pending.opts.prompt:find(id, 1, true))
+  pick("通常の一覧に戻す")
+  visible("非表示の部屋はありません")
+  keys("H")
+  visible("#" .. alias .. "  /")
+  on_row("#" .. alias .. "  /")
+  keys("<CR>")
+  room(alias)
+  visible("正式名: " .. renamed)
+  visible(post)
+  menu("自分用の別名を設定")
+  assert(api.nvim_buf_get_lines(0, 0, 1, false)[1] == alias)
+  submit("")
+  room(renamed)
+  assert(not shows(alias), "empty alias did not restore the official display name")
+end
+
 local function run()
   vim.g.engawa_language = "ja"
   vim.opt.runtimepath:prepend(vim.fn.getcwd())
@@ -227,10 +351,16 @@ local function run()
   if arg[1] == "--moderation" then
     moderation(request)
     return
+  elseif arg[1] == "--room-prefs" then
+    preferences(request)
+    return
   end
   enter("Engawa")
   visible("local peer ")
   assert(session_with_args({ "serve", "--stdio" }), "bare :Engawa must work with legacy binary argv")
+  if type(request("state").hidden_rooms) ~= "table" then
+    assert(vim.fn.maparg("P", "n") == "" and vim.fn.maparg("H", "n") == "", "old node got personal settings keys")
+  end
   enter("Engawa home #window seat")
   visible("local peer ")
   visible("を探しています…")
@@ -284,14 +414,6 @@ local function run()
   end
   select_index(1)
   keys("c")
-  local function submit(value)
-    assert(api.nvim_get_current_buf() ~= dashboard, "expected a private scratch input")
-    api.nvim_buf_set_lines(0, 0, -1, false, { value })
-    keys("<CR>")
-    until_true("accepted draft did not close", function()
-      return api.nvim_get_current_buf() == dashboard
-    end)
-  end
   submit("owner room")
   room("owner room")
   visible("R 部屋名を変更")
@@ -333,6 +455,8 @@ vim.fn.delete(root, "rf")
 assert(ok, err)
 if arg[1] == "--moderation" then
   print("PASS: signed-key mute/block/allow, stale confirmations, literal filters and persistent room isolation")
+elseif arg[1] == "--room-prefs" then
+  print("PASS: private room alias, mute, block, restore, signed rename, stale confirmation and offline history")
 else
   print("PASS: loopback editor scope isolation, delayed room navigation, draft protection and owner actions")
 end

@@ -1,0 +1,31 @@
+*engawa.txt*                 Chat on an Engawa veranda from Neovim
+
+                                                              *:Engawa*
+:Engawa                     Open or focus the dashboard.
+:Engawa [veranda] #room     Open by exact official name, local alias, or full
+                            room ID. A name must be unique across both lists.
+                            Omit the veranda to stay in the current one.
+
+ROOM PREFERENCES                               *engawa-room-preferences*
+
+Press P on a room in either list, or inside a room. The personal settings
+prompt shows its official name and full ID. Everyone can use these settings;
+they affect only this node profile on this veranda. They follow the room ID,
+not the name, even if the owner renames it. Older nodes do not map P or H.
+
+Set local display name      Use a private alias in the dashboard. Submit an
+                            empty alias with <Enter> to use the official name.
+Mute room                   Hide the room and its activity from the normal
+                            list. Stay in it, or open it later via H.
+Block room                  Confirm to hide the room and leave if joined.
+                            Joining and history sync stop until restored;
+                            saved posts are not erased.
+Restore to room list        In the veranda, press H, select the room, press
+                            P, and restore it. Its private alias is kept.
+                            Press H again for the ordinary room list.
+
+These are not moderation or owner actions. In a room, m on someone else's
+message and M manage local posting-key and word filters. Only the owner can
+use R to rename the official room or D to close it for everyone.
+
+vim:tw=78:ts=8:noet:ft=help:norl:
