@@ -2,6 +2,8 @@
 
 Join a veranda without leaving Neovim. Run `:Engawa` to open its room list in a split, move to a room with `j` / `k`, and press `Enter` to join. Browser users on the same veranda can join the same rooms.
 
+![Animated demo of engawa.nvim in Neovim: opening :Engawa in a right split, selecting #engawa-dev from the room list, viewing stacked messages with own-message rail and participant highlights, composing a multiline message, and sending it live](assets/demo.gif)
+
 ## Installation
 
 You need Neovim 0.10 or newer, `curl`, and the `engawa` executable from [engawa-chat](https://crates.io/crates/engawa-chat):
@@ -119,3 +121,57 @@ ENGAWA_BIN="$(command -v engawa)" nvim --headless -u NONE -l tests/smoke.lua
 With a moderation-capable node, `ENGAWA_BIN="$(command -v engawa)" nvim --headless -u NONE -l tests/navigation.lua --moderation` exercises room-scoped moderation using a private loopback peer.
 
 With a room-preference-capable node, `ENGAWA_BIN=/path/to/engawa nvim --headless -u NONE -l tests/navigation.lua --room-prefs` exercises a non-owner's local alias, hidden lists, stale confirmations, block/restore, and offline recovery using a temporary profile and a private loopback peer.
+
+### Re-recording the demo GIF
+
+`assets/demo.gif` is captured from the real Neovim UI against isolated loopback-only synthetic Engawa nodes — no user Neovim configuration, real conversations, credentials, or external network connections are used.
+
+Prerequisites: `nvim` (0.10+), `engawa`, `curl`, `ttyd`, `ffmpeg`, `node` (22+), and Chrome, Chromium, or Edge (override paths with `ENGAWA_BIN` and `CHROME_BIN` if needed).
+
+Run from the repository root:
+
+```sh
+node scripts/demo/record.mjs
+```
+
+How isolation, capture, optimization, and cleanup work:
+
+- `scripts/demo/init.lua` starts `nvim --clean` with `runtimepath` restricted to this checkout and `$VIMRUNTIME`, clears `ENGAWA_INVITE_RELAY`, sets `ENGAWA_NO_AUTOUPDATE=1`, generates an ephemeral private veranda key in a temporary directory, binds a seed peer strictly to `127.0.0.1` loopback, and seeds synthetic messages (`hana`, `ren`, `yuki`).
+- `scripts/demo/record.mjs` launches `ttyd` on `127.0.0.1` and drives the session in headless Chromium via Chrome DevTools Protocol, synchronizing each step on actual buffer state (opening `:Engawa`, selecting `#engawa-dev`, viewing the stacked chat, typing and sending a multiline message, and receiving a loopback reply).
+- Frames are encoded to `assets/demo.gif` with two-pass FFmpeg palette optimization (`palettegen=stats_mode=diff` + `paletteuse=diff_mode=rectangle`, infinite loop).
+- Temporary directories, loopback peer nodes, `ttyd`, and the headless browser are cleaned up automatically on exit or error. You can also launch the isolated fixture interactively with `nvim --clean -u scripts/demo/init.lua`.
+
+#### Manual capture without the automated recorder
+
+Use a terminal with an 18 px monospace font, a 1200×720 content area, and the
+dark retrobox theme supplied by the fixture. Launch `nvim --clean -u scripts/demo/init.lua`
+from the repository root. No browser, ttyd, Node.js, or FFmpeg is required.
+Wait for the sample configuration buffer, then capture ten screenshots of the
+same terminal content rectangle as `frame-00.png` through `frame-09.png`:
+
+1. Initial sample configuration buffer.
+2. Type `:Engawa` without pressing Enter.
+3. Press Enter and wait for the room list.
+4. Move with `j` or `k` to `#engawa-dev`.
+5. Press Enter and wait for the stacked chat with the seeded own message.
+6. Press `i` to open the composer.
+7. Type `Just joined from :Engawa!`.
+8. Press Enter and type `Multiline compose feels great @ren`.
+9. Press Esc to switch to Normal mode.
+10. Press Enter to send; wait for the reply `Welcome @yuki! Looks sharp from here.`
+
+With ImageMagick, crop the screenshots to the common content area
+(adjust the offset to match the terminal window if needed), assign delays in
+centiseconds, optimize changed regions, and loop:
+
+```sh
+magick -delay 100 frame-00.png -delay 100 frame-01.png \
+  -delay 150 frame-02.png -delay 100 frame-03.png \
+  -delay 240 frame-04.png -delay 65 frame-05.png \
+  -delay 120 frame-06.png -delay 170 frame-07.png \
+  -delay 55 frame-08.png -delay 270 frame-09.png \
+  -crop 1200x720+0+0 +repage -colors 256 -layers Optimize -loop 0 assets/demo.gif
+```
+
+Check a full loop for readability and confirm that the README image resolves.
+Quit with `:qa!` to clean up the temporary profiles and delete the intermediate screenshots.
