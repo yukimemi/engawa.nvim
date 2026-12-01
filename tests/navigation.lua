@@ -8,10 +8,9 @@ local function text()
 end
 
 local function until_true(description, predicate, timeout)
-  assert(
-    vim.wait(timeout or 12000, predicate, 40),
-    description .. (dashboard and api.nvim_buf_is_valid(dashboard) and ("\n" .. text()) or "")
-  )
+  if not vim.wait(timeout or 12000, predicate, 40) then
+    error(description .. (dashboard and api.nvim_buf_is_valid(dashboard) and ("\n" .. text()) or ""))
+  end
 end
 
 local function shows(value)
@@ -443,9 +442,10 @@ local function run()
   visible("部屋が見つかりませんでした")
   assert(shows_room("雑談") and not shows_room("window seat"), "scopes mixed")
 
-  request("rooms", { name = "tea room", history = true })
-  enter("Engawa home #tea room")
-  room("tea room")
+  request("rooms", { name = "雑談", history = false })
+  enter("Engawa home #雑談")
+  room("雑談")
+  assert(shows("その場だけ"), "expected the private room, not its public namesake")
   local alias_path = vim.fn.fnamemodify(vim.fs.normalize(config), ":p")
   assert(session_with_args({ "--veranda", "private", "--config", alias_path, "serve", "--stdio" }))
   keys("b")

@@ -6,7 +6,7 @@ Join a veranda without leaving Neovim. Run `:Engawa` to open its room list in a 
 
 ## Installation
 
-You need Neovim 0.10 or newer, `curl`, and the current `engawa` executable (v0.12.0 or newer) from [engawa-chat](https://crates.io/crates/engawa-chat):
+You need Neovim 0.10 or newer, `curl`, and the current `engawa` executable from [engawa-chat](https://crates.io/crates/engawa-chat). The plugin follows the current node release; integration tests run against v0.12.0.
 
 ```sh
 cargo install --locked engawa-chat

@@ -2,7 +2,7 @@
 
                                                               *:Engawa*
 :Engawa                     Open or focus the dashboard. Requires Neovim
-                            0.10+, curl, and engawa v0.12.0 or newer.
+                            0.10+, curl, and the current engawa node (v0.12.0).
 :Engawa [veranda] #room     Open by exact official name, local alias, or full
                             room ID. A name must be unique across both lists.
                             Omit the veranda to stay in the current one.
