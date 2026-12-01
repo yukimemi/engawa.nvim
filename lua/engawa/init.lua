@@ -435,10 +435,13 @@ function M.open(args)
     api.nvim_buf_delete(previous, { force = true })
   end
   require("engawa.highlights").setup()
+  vim.bo[buf].formatlistpat = [[^  │ ]]
   local wo = vim.wo
   wo.winhighlight = "CursorLine:EngawaSelected"
   wo.number, wo.relativenumber, wo.spell = false, false, false
-  wo.wrap, wo.linebreak, wo.cursorline = true, true, true
+  wo.wrap, wo.linebreak, wo.breakindent, wo.cursorline = true, true, true, true
+  wo.breakindentopt = "list:-1,min:12"
+  wo.showbreak = "NONE"
   wo.signcolumn, wo.foldmethod, wo.foldenable = "no", "manual", false
   local s = {
     scope = scope,
@@ -571,7 +574,7 @@ bind_prefs = function(s, t)
     local selected = s.state.room
     if not selected then
       local target = s.targets[api.nvim_win_get_cursor(0)[1]]
-      selected = target and target.key
+      selected = target and target.item and target.item.id
     end
     local room = find_room(s.state, selected)
     if not room then

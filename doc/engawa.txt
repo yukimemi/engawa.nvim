@@ -37,20 +37,23 @@ These are not moderation or owner actions. In a room, m on someone else's
 message and M manage local posting-key and word filters. Only the owner can
 use R to rename the official room or D to close it for everyone.
 
+Consecutive posts sharing an author and signing key share an author heading.
+Blank lines separate individual posts, including posts under one heading.
+
 HIGHLIGHTS                                             *engawa-highlights*
 
 All colours come from named groups defined with `default = true`, linked to
 standard groups, so they follow your colorscheme (light or dark) and are
 re-applied on |ColorScheme| without overwriting your own definitions. Override
 any of them with |nvim_set_hl()| or `:highlight`. No Nerd Font is needed; status
-markers (● active, ⊘ muted, ✗ blocked or offline, ! error) carry meaning
-without colour.
+markers (● active, ⊘ muted, ✗ blocked or offline, ! error) and the left rail
+(│) with the "You" label on your own messages carry meaning without colour.
 
   Group                  Default link     Used for ~
   EngawaBrand            Title            "engawa" in the header
   EngawaScope            Directory        veranda name
   EngawaHeader           Title            section headings
-  EngawaSeparator        NonText          "/" and rule lines
+  EngawaSeparator        NonText          "·" separators
   EngawaRoom             Function         room names
   EngawaRoomMark         Special          "#" before a room name
   EngawaPolicyLive       Comment          live-only history policy
@@ -64,18 +67,20 @@ without colour.
   EngawaHint             Comment          description in action hints
   EngawaMine             DiagnosticOk     your author name
   EngawaMineMark         DiagnosticOk     "You" marker
+  EngawaMineBar          DiagnosticOk     left rail "│" on your messages
+  EngawaMineMessage      String           your message body
   EngawaOther            Identifier       other authors (fallback)
   EngawaAuthor1..6       Function, String, Type, Constant, Statement, Special
                                           stable per-author colours
-  EngawaMessage          Normal           message body
+  EngawaMessage          Normal           other participants' message body
   EngawaMention          Constant         @mentions in message text
-  EngawaGutter           NonText          message gutter "|"
+  EngawaGutter           NonText          legacy gutter group
   EngawaEmpty            Comment          empty-state text
   EngawaSelected         CursorLine       selected row (window-local)
   EngawaFloat            NormalFloat      draft window background
   EngawaFloatBorder      FloatBorder      draft window border
   EngawaFloatTitle       Title            draft window title
-  EngawaBold             (bold only)      added to brand, headings, mentions
+  EngawaBold             (bold only)      brand, headings, mentions, self mark
 
 Example: >lua
   vim.api.nvim_set_hl(0, "EngawaAuthor1", { fg = "#ff8800" })

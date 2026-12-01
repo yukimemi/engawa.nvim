@@ -21,11 +21,48 @@ local function visible(value)
   end)
 end
 
+local function has_line(exact)
+  for _, value in ipairs(api.nvim_buf_get_lines(dashboard, 0, -1, false)) do
+    if value == exact then
+      return true
+    end
+  end
+  return false
+end
+
+local function count_line(exact)
+  local count = 0
+  for _, value in ipairs(api.nvim_buf_get_lines(dashboard, 0, -1, false)) do
+    if value == exact then
+      count = count + 1
+    end
+  end
+  return count
+end
+
+local function shows_room(name)
+  return has_line("  #" .. name)
+end
+
+local function visible_room(name)
+  until_true("dashboard did not show room #" .. name, function()
+    return shows_room(name)
+  end)
+end
+
+local function on_room(name)
+  for row, value in ipairs(api.nvim_buf_get_lines(dashboard, 0, -1, false)) do
+    if value == "  #" .. name then
+      api.nvim_win_set_cursor(0, { row, 0 })
+      return
+    end
+  end
+  error("missing room row: #" .. name)
+end
+
 local function room(name)
   until_true("dashboard did not enter " .. name, function()
-    return shows("  #" .. name .. "  /")
-      and shows("この端末に届いた発言")
-      and not shows("を探しています…")
+    return shows_room(name) and shows("この端末に届いた発言") and not shows("を探しています…")
   end)
 end
 
@@ -224,15 +261,15 @@ local function preferences(request)
   assert(shows(post) and not shows("R 部屋名を変更"), "mute changed the joined room")
   keys("b")
   visible("<Enter> 入室")
-  visible("#" .. name .. "  /")
-  assert(not shows("#" .. alias .. "  /"), "muted room visible in ordinary list")
+  visible_room(name)
+  assert(not shows_room(alias), "muted room visible in ordinary list")
   enter("Engawa #" .. name)
   visible("同名の部屋")
   assert(shows(id) and shows(other), "a hidden match was silently ignored")
   keys("H")
   visible("この縁側で非表示の部屋")
-  on_row("#" .. alias .. "  /")
-  assert(not shows("#" .. name .. "  /") and not shows("最近活動あり"))
+  on_room(alias)
+  assert(not shows_room(name) and not shows("最近活動あり"))
   keys("<CR>")
   room(alias)
   visible(post)
@@ -244,12 +281,12 @@ local function preferences(request)
   keys("b")
   visible("<Enter> 入室")
   request("rename", { id = other, name = alias })
-  visible("#" .. alias .. "  /")
+  visible_room(alias)
   enter("Engawa #" .. alias)
   visible("同名の部屋")
   assert(shows(id) and shows(other), "an official name shadowed a local alias")
   request("rename", { id = other, name = name })
-  visible("#" .. name .. "  /")
+  visible_room(name)
   enter("Engawa #" .. alias)
   room(alias)
   stale.callback("部屋をブロック")
@@ -259,7 +296,7 @@ local function preferences(request)
   menu("部屋をブロック")
   pick("部屋をブロック")
   visible("<Enter> 入室")
-  assert(not shows(post) and not shows("#" .. alias .. "  /"), "block did not leave and hide the room")
+  assert(not shows(post) and not shows_room(alias), "block did not leave and hide the room")
   enter("Engawa #" .. id)
   visible("ブロック中の部屋です")
   assert(not shows("この端末に届いた発言"), "direct ID bypassed a block")
@@ -270,7 +307,7 @@ local function preferences(request)
   visible("ブロック中の部屋です")
   keys("H")
   visible("この縁側で非表示の部屋")
-  on_row("#" .. alias .. "  /")
+  on_room(alias)
   assert(shows("ブロック中") and not shows("最近活動あり"))
   keys("<CR>")
   visible("ブロック中の部屋です")
@@ -280,8 +317,8 @@ local function preferences(request)
   pick("通常の一覧に戻す")
   visible("非表示の部屋はありません")
   keys("H")
-  visible("#" .. alias .. "  /")
-  on_row("#" .. alias .. "  /")
+  visible_room(alias)
+  on_room(alias)
   keys("<CR>")
   room(alias)
   visible("正式名: " .. renamed)
@@ -382,8 +419,7 @@ local function run()
   end), "completed route kept joining")
   request("rooms", { name = "window seat", history = true })
   until_true("duplicate room advertisement missing", function()
-    local _, count = text():gsub("#window seat  /", "")
-    return count == 2
+    return count_line("  #window seat") == 2
   end)
   enter("Engawa #window seat")
   visible("同名の部屋")
@@ -398,14 +434,14 @@ local function run()
   assert(dashboard ~= private and session_with_args({ "--veranda", "public", "serve", "--stdio" }))
   enter("Engawa #window seat")
   visible("部屋が見つかりませんでした")
-  assert(shows("#雑談  /") and not shows("#window seat  /"), "scopes mixed")
+  assert(shows_room("雑談") and not shows_room("window seat"), "scopes mixed")
 
   enter("Engawa home #雑談")
   room("雑談")
   local alias_path = vim.fn.fnamemodify(vim.fs.normalize(config), ":p")
   assert(session_with_args({ "--veranda", "private", "--config", alias_path, "serve", "--stdio" }))
   keys("b")
-  visible("縁側  /  履歴の設定")
+  visible("縁側 · 履歴の設定")
   visible("<Enter> 入室")
   local function select_index(i)
     vim.ui.select = function(items, _, callback)

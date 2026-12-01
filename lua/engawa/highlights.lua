@@ -23,6 +23,8 @@ local links = {
   EngawaKey = "Special",
   EngawaMine = "DiagnosticOk",
   EngawaMineMark = "DiagnosticOk",
+  EngawaMineBar = "DiagnosticOk",
+  EngawaMineMessage = "String",
   EngawaOther = "Identifier",
   EngawaMessage = "Normal",
   EngawaMention = "Constant",
@@ -95,6 +97,10 @@ function M.mention_spans(text, offset, spans)
   return spans
 end
 
+local priorities = {
+  EngawaMention = 110,
+}
+
 --- Replace all decorations in buf. `rows[i]` is a list of {col_start, col_end, group} spans.
 function M.paint(buf, rows)
   api.nvim_buf_clear_namespace(buf, M.ns, 0, -1)
@@ -105,9 +111,14 @@ function M.paint(buf, rows)
       for _, span in ipairs(spans) do
         local s, e = math.min(span[1], len), math.min(span[2], len)
         if e > s then
-          api.nvim_buf_set_extmark(buf, M.ns, i - 1, s, { end_col = e, hl_group = span[3], priority = 100 })
+          local priority = span[4] or priorities[span[3]] or 100
+          api.nvim_buf_set_extmark(buf, M.ns, i - 1, s, { end_col = e, hl_group = span[3], priority = priority })
           if bold[span[3]] then
-            api.nvim_buf_set_extmark(buf, M.ns, i - 1, s, { end_col = e, hl_group = "EngawaBold", priority = 101 })
+            api.nvim_buf_set_extmark(buf, M.ns, i - 1, s, {
+              end_col = e,
+              hl_group = "EngawaBold",
+              priority = priority + 1,
+            })
           end
         end
       end
