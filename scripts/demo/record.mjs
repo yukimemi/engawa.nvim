@@ -278,6 +278,8 @@ async function main() {
   let ttydProc = null;
   let chromeProc = null;
   let cdpWs = null;
+  let ttydStderr = "";
+  let chromeStderr = "";
 
   try {
     const fontFamily =
@@ -319,7 +321,7 @@ async function main() {
       { cwd: repoRoot, env: ttydEnv, stdio: ["ignore", "pipe", "pipe"] },
     );
 
-    let ttydStderr = "";
+    ttydProc.stdout.resume();
     ttydProc.stderr.on("data", (chunk) => {
       ttydStderr += chunk.toString();
     });
@@ -332,6 +334,9 @@ async function main() {
         "--headless=new",
         "--disable-gpu",
         "--no-sandbox",
+        "--disable-dev-shm-usage",
+        "--no-first-run",
+        "--no-default-browser-check",
         "--disable-extensions",
         "--disable-background-networking",
         `--remote-debugging-port=${cdpPort}`,
@@ -342,6 +347,10 @@ async function main() {
       ],
       { stdio: ["ignore", "pipe", "pipe"] },
     );
+    chromeProc.stdout.resume();
+    chromeProc.stderr.on("data", (chunk) => {
+      chromeStderr += chunk.toString();
+    });
 
     const cdp = await connectCdp(cdpPort);
     cdpWs = cdp.ws;
@@ -582,6 +591,14 @@ async function main() {
     if (ttydStderr.trim()) {
       console.error(`[ttyd stderr]\n${ttydStderr.trim()}`);
     }
+  } catch (err) {
+    if (ttydStderr.trim()) {
+      console.error(`[ttyd stderr]\n${ttydStderr.trim()}`);
+    }
+    if (chromeStderr.trim()) {
+      console.error(`[chrome stderr]\n${chromeStderr.trim()}`);
+    }
+    throw err;
   } finally {
     try {
       if (cdpWs) {
