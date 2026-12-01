@@ -150,6 +150,22 @@ How isolation, capture, optimization, and cleanup work:
 - Frames are encoded to `assets/demo.gif` with two-pass FFmpeg palette optimization (`palettegen=stats_mode=diff` + `paletteuse=diff_mode=rectangle`, infinite loop).
 - Temporary directories, loopback peer nodes, `ttyd`, and the headless browser are cleaned up automatically on exit or error. You can also launch the isolated fixture interactively with `nvim --clean -u scripts/demo/init.lua`.
 
+#### Re-recording in GitHub Actions
+
+You can also regenerate `assets/demo.gif` headlessly in CI via the manual **Regenerate demo GIF** workflow (`.github/workflows/demo-gif.yml`). The workflow runs from the default branch (`main`) only.
+
+From the GitHub **Actions** tab, select **Regenerate demo GIF**, choose **Run workflow** on `main`, and optionally specify `engawa_version` (defaults to `v0.12.0`, matching `smoke.yml`). Or trigger it with the GitHub CLI:
+
+```sh
+gh workflow run demo-gif.yml --ref main
+gh workflow run demo-gif.yml --ref main -f engawa_version=v0.12.0
+```
+
+The workflow runs `scripts/demo/record.mjs` into a temporary file, verifies the GIF dimensions (`1200x720`) and frame count with `ffprobe`, updates `assets/demo.gif`, and publishes the output:
+
+- **Workflow artifact (always uploaded on success):** download the `demo-gif` artifact from the workflow run page or via `gh run download <run-id> -n demo-gif`.
+- **Pull request (when `KATA_APPLY_TOKEN` is configured):** opens or updates a PR from branch `chore/regen-demo-gif` containing only `assets/demo.gif`. Auto-merge is not enabled, so review the rendered GIF before merging. If `KATA_APPLY_TOKEN` is unset, PR creation is skipped and the `demo-gif` artifact is the output.
+
 #### Manual capture without the automated recorder
 
 Use a terminal with an 18 px monospace font, a 1200×720 content area, and the

@@ -1,0 +1,143 @@
+name: Regenerate demo GIF
+
+on:
+  workflow_dispatch:
+    inputs:
+      engawa_version:
+        description: "Engawa release tag to record against (e.g. v0.12.0)"
+        required: false
+        default: "v0.12.0"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: demo-gif
+  cancel-in-progress: false
+
+jobs:
+  record:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: rhysd/action-setup-vim@v1.6.1
+        with:
+          neovim: true
+          version: stable
+
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: "22"
+
+      - name: Install recording tools
+        id: engawa
+        env:
+          DEBIAN_FRONTEND: noninteractive
+          GH_TOKEN: ${{ github.token }}
+          TTYD_VERSION: "1.7.7"
+          TTYD_SHA256: "8a217c968aba172e0dbf3f34447218dc015bc4d5e59bf51db2f2cd12b7be4f55"
+          ENGAWA_VERSION: ${{ inputs.engawa_version || 'v0.12.0' }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg fonts-dejavu-core fontconfig
+          fc-cache -f
+          CHROME_BIN="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium || command -v chromium-browser)"
+          echo "CHROME_BIN=$CHROME_BIN" >> "$GITHUB_ENV"
+          "$CHROME_BIN" --version
+
+          mkdir -p "$RUNNER_TEMP/ttyd-dl" "$RUNNER_TEMP/bin"
+          gh release download "$TTYD_VERSION" --repo tsl0922/ttyd \
+            --pattern 'ttyd.x86_64' \
+            --dir "$RUNNER_TEMP/ttyd-dl" --clobber
+          echo "${TTYD_SHA256}  ${RUNNER_TEMP}/ttyd-dl/ttyd.x86_64" | sha256sum -c -
+          install -m 0755 "$RUNNER_TEMP/ttyd-dl/ttyd.x86_64" "$RUNNER_TEMP/bin/ttyd"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/bin/ttyd" --version
+
+          if [[ ! "$ENGAWA_VERSION" =~ ^v[0-9A-Za-z._-]+$ ]]; then
+            echo "::error::Invalid engawa_version input: ${ENGAWA_VERSION}"
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/engawa-dl"
+          gh release download "$ENGAWA_VERSION" --repo yukimemi/engawa \
+            --pattern 'engawa-x86_64-unknown-linux-musl.tar.gz' \
+            --dir "$RUNNER_TEMP/engawa-dl" --clobber
+          tar -xzf "$RUNNER_TEMP/engawa-dl/engawa-x86_64-unknown-linux-musl.tar.gz" \
+            -C "$RUNNER_TEMP/engawa-dl" engawa
+          chmod +x "$RUNNER_TEMP/engawa-dl/engawa"
+          echo "ENGAWA_BIN=$RUNNER_TEMP/engawa-dl/engawa" >> "$GITHUB_ENV"
+          echo "version=$ENGAWA_VERSION" >> "$GITHUB_OUTPUT"
+          "$RUNNER_TEMP/engawa-dl/engawa" --version
+
+      - name: Record and verify Neovim demo GIF
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/demo-out/demo.gif"
+          mkdir -p "$(dirname "$out")"
+          node scripts/demo/record.mjs "$out"
+
+          test -s "$out"
+          probe() {
+            ffprobe -v error -select_streams v:0 \
+              -show_entries "stream=$1" -of default=noprint_wrappers=1:nokey=1 "${@:2}" "$out"
+          }
+          codec="$(probe codec_name)"
+          width="$(probe width)"
+          height="$(probe height)"
+          frames="$(probe nb_read_frames -count_frames)"
+          echo "Verified GIF: codec=${codec}, ${width}x${height}, ${frames} frames ($(wc -c < "$out") bytes)"
+          test "$codec" = gif && test "$width" = 1200 && test "$height" = 720 \
+            && [[ "$frames" =~ ^[0-9]+$ ]] && test "$frames" -ge 2 || {
+              echo "::error::Expected a 1200x720 GIF with multiple frames"
+              exit 1
+            }
+
+          cp "$out" assets/demo.gif
+
+      - name: Upload demo GIF artifact
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: demo-gif
+          path: assets/demo.gif
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Check PR publication token
+        id: pr_auth
+        env:
+          PR_TOKEN: ${{ secrets.KATA_APPLY_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -n "$PR_TOKEN" ]; then
+            echo "has_token=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_token=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::KATA_APPLY_TOKEN is not configured; skipping PR creation. Download the generated GIF from the 'demo-gif' workflow artifact."
+          fi
+
+      - name: Open / update PR with regenerated demo GIF
+        if: steps.pr_auth.outputs.has_token == 'true'
+        uses: peter-evans/create-pull-request@v8.1.3
+        with:
+          token: ${{ secrets.KATA_APPLY_TOKEN }}
+          branch: chore/regen-demo-gif
+          delete-branch: true
+          add-paths: assets/demo.gif
+          title: "chore(docs): regenerate demo GIF"
+          commit-message: "chore(docs): regenerate demo GIF"
+          body: |
+            Automated regeneration of `assets/demo.gif` via the `Regenerate demo GIF` workflow (`scripts/demo/record.mjs`).
+
+            - Engawa release: `${{ steps.engawa.outputs.version }}`
+            - Workflow run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+            Review the updated GIF before merging. Auto-merge is not enabled for this PR.
+          author: "github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>"
+          committer: "github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>"
