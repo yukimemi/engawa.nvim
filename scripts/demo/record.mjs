@@ -143,7 +143,11 @@ async function connectCdp(cdpPort) {
   let wsUrl = null;
   while (Date.now() < deadline) {
     try {
-      const list = await (await fetch(`http://127.0.0.1:${cdpPort}/json/list`)).json();
+      const list = await (
+        await fetch(`http://127.0.0.1:${cdpPort}/json/list`, {
+          signal: AbortSignal.timeout(Math.max(1, deadline - Date.now())),
+        })
+      ).json();
       const page = list.find((t) => t.type === "page" && t.webSocketDebuggerUrl);
       if (page) {
         wsUrl = page.webSocketDebuggerUrl;
@@ -159,17 +163,38 @@ async function connectCdp(cdpPort) {
   }
 
   const ws = new WebSocket(wsUrl);
-  await new Promise((resolve, reject) => {
-    ws.onopen = resolve;
-    ws.onerror = reject;
-  });
+  try {
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("CDP connection timed out")), 15000);
+      ws.onopen = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+      ws.onerror = ws.onclose = () => {
+        clearTimeout(timer);
+        reject(new Error("CDP connection failed"));
+      };
+    });
+  } catch (err) {
+    ws.close();
+    throw err;
+  }
 
   let nextId = 0;
   const pending = new Map();
+  function failPending() {
+    for (const { reject, timer } of pending.values()) {
+      clearTimeout(timer);
+      reject(new Error("CDP connection lost"));
+    }
+    pending.clear();
+  }
+  ws.onclose = ws.onerror = failPending;
   ws.onmessage = (event) => {
     const msg = JSON.parse(event.data);
     if (msg.id && pending.has(msg.id)) {
-      const { resolve, reject } = pending.get(msg.id);
+      const { resolve, reject, timer } = pending.get(msg.id);
+      clearTimeout(timer);
       pending.delete(msg.id);
       if (msg.error) {
         reject(new Error(`CDP ${msg.error.code}: ${msg.error.message}`));
@@ -181,9 +206,23 @@ async function connectCdp(cdpPort) {
 
   function send(method, params = {}) {
     return new Promise((resolve, reject) => {
+      if (ws.readyState !== WebSocket.OPEN) {
+        reject(new Error("CDP connection is not open"));
+        return;
+      }
       const id = ++nextId;
-      pending.set(id, { resolve, reject });
-      ws.send(JSON.stringify({ id, method, params }));
+      const timer = setTimeout(() => {
+        pending.delete(id);
+        reject(new Error(`CDP ${method} timed out`));
+      }, 15000);
+      pending.set(id, { resolve, reject, timer });
+      try {
+        ws.send(JSON.stringify({ id, method, params }));
+      } catch (err) {
+        clearTimeout(timer);
+        pending.delete(id);
+        reject(err);
+      }
     });
   }
 

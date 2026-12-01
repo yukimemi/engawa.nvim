@@ -55,8 +55,6 @@ if vim.fn.executable("curl") ~= 1 then
 end
 vim.g.engawa_command = engawa_bin
 
-vim.cmd("runtime plugin/engawa.lua")
-
 local root = vim.fs.normalize(vim.fn.tempname())
 local peers = {}
 local state_timer
@@ -377,6 +375,7 @@ local function setup_isolated_demo()
   end, { ["repeat"] = -1 })
 
   setup_sample_buffer()
+  vim.cmd("runtime plugin/engawa.lua")
   write_state({ ready = true, dashboard_open = false, composer_open = false })
 end
 
@@ -386,6 +385,7 @@ api.nvim_create_autocmd("VimLeavePre", {
 
 local ok, err = xpcall(setup_isolated_demo, debug.traceback)
 if not ok then
-  cleanup()
-  error(err)
+  pcall(cleanup)
+  api.nvim_err_writeln(err)
+  vim.cmd("cquit!")
 end
