@@ -1,7 +1,8 @@
 *engawa.txt*                 Chat on an Engawa veranda from Neovim
 
                                                               *:Engawa*
-:Engawa                     Open or focus the dashboard.
+:Engawa                     Open or focus the dashboard. Requires Neovim
+                            0.10+, curl, and engawa v0.12.0 or newer.
 :Engawa [veranda] #room     Open by exact official name, local alias, or full
                             room ID. A name must be unique across both lists.
                             Omit the veranda to stay in the current one.
@@ -38,8 +39,7 @@ ROOM PREFERENCES                               *engawa-room-preferences*
 Press P on a room in either list, or inside a room. The personal settings
 prompt shows its official name and full ID. Everyone can use these settings;
 they affect only this node profile on this veranda. They follow the room ID,
-not the name, even if the owner renames it. Requires Engawa v0.9.0 or later;
-older nodes do not map P or H.
+not the name, even if the owner renames it.
 
 Set local display name      Use a private alias in the dashboard. Submit an
                             empty alias with <Enter> to use the official name.

@@ -3,12 +3,15 @@ local api = vim.api
 local root = vim.fn.tempname()
 local fixture, dashboard
 
-local function until_true(description, predicate, timeout)
-  assert(vim.wait(timeout or 12000, predicate, 40), description)
-end
-
 local function text()
   return table.concat(api.nvim_buf_get_lines(dashboard, 0, -1, false), "\n")
+end
+
+local function until_true(description, predicate, timeout)
+  assert(
+    vim.wait(timeout or 12000, predicate, 40),
+    description .. (dashboard and api.nvim_buf_is_valid(dashboard) and ("\n" .. text()) or "")
+  )
 end
 
 local function shows(value)
@@ -200,8 +203,10 @@ local function moderation(request)
   hidden(match)
   assert(shows(other_case) and shows(other_char), "word filter was not literal and case-sensitive")
   assert(#request("state").moderation.words == 0, "word filter reached the other profile")
-  enter("Engawa #雑談")
-  room("雑談")
+  local sibling = "other moderation room"
+  request("rooms", { name = sibling, history = true })
+  enter("Engawa #" .. sibling)
+  room(sibling)
   keys("M")
   assert(pending and #pending.items == 1, "word filter leaked into another room")
   pending.callback(nil)
@@ -394,10 +399,12 @@ local function run()
   end
   enter("Engawa")
   visible("local peer ")
-  assert(session_with_args({ "serve", "--stdio" }), "bare :Engawa must work with legacy binary argv")
-  if type(request("state").hidden_rooms) ~= "table" then
-    assert(vim.fn.maparg("P", "n") == "" and vim.fn.maparg("H", "n") == "", "old node got personal settings keys")
-  end
+  assert(session_with_args({ "serve", "--stdio" }), "bare :Engawa must launch with default argv")
+  local initial_state = request("state")
+  assert(type(initial_state.hidden_rooms) == "table", "current node must expose hidden_rooms")
+  assert(#initial_state.rooms == 0, "private veranda must start with zero default rooms")
+  visible("まだ部屋は見つかっていません")
+  assert(vim.fn.maparg("P", "n") ~= "" and vim.fn.maparg("H", "n") ~= "", "personal room settings keys missing")
   enter("Engawa home #window seat")
   visible("local peer ")
   visible("を探しています…")
@@ -436,8 +443,9 @@ local function run()
   visible("部屋が見つかりませんでした")
   assert(shows_room("雑談") and not shows_room("window seat"), "scopes mixed")
 
-  enter("Engawa home #雑談")
-  room("雑談")
+  request("rooms", { name = "tea room", history = true })
+  enter("Engawa home #tea room")
+  room("tea room")
   local alias_path = vim.fn.fnamemodify(vim.fs.normalize(config), ":p")
   assert(session_with_args({ "--veranda", "private", "--config", alias_path, "serve", "--stdio" }))
   keys("b")
