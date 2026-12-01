@@ -14,6 +14,22 @@ local function display_name(room)
   return line(room.alias or room.name)
 end
 
+local function same_sender(prev, curr)
+  if not prev then
+    return false
+  end
+  if (prev.mine == true) ~= (curr.mine == true) then
+    return false
+  end
+  if prev.sender_key ~= nil or curr.sender_key ~= nil then
+    return prev.sender_key == curr.sender_key and (prev.author or "") == (curr.author or "")
+  end
+  if prev.mine == true then
+    return (prev.author or "") == (curr.author or "")
+  end
+  return prev.author ~= nil and prev.author == curr.author
+end
+
 function M.build(s, t, room, has_rules, has_prefs)
   local rows, targets, keys = {}, {}, {}
   local function add(text, target, key)
@@ -49,7 +65,7 @@ function M.build(s, t, room, has_rules, has_prefs)
     local parts = { { "  " } }
     for i, item in ipairs(items) do
       if i > 1 then
-        parts[#parts + 1] = { "   " }
+        parts[#parts + 1] = { " · ", "EngawaSeparator" }
       end
       parts[#parts + 1] = { item[1], "EngawaKey" }
       parts[#parts + 1] = { " " }
@@ -58,7 +74,8 @@ function M.build(s, t, room, has_rules, has_prefs)
     put(parts)
   end
   local function rule()
-    put({ { "  " .. string.rep("─", 28), "EngawaSeparator" } })
+    local width = math.max(1, vim.fn.strdisplaywidth("─"))
+    put({ { "  " .. string.rep("─", math.floor(16 / width)), "EngawaSeparator" } })
   end
   local function policy_group(history)
     return history and "EngawaPolicyRetained" or "EngawaPolicyLive"
@@ -66,7 +83,7 @@ function M.build(s, t, room, has_rules, has_prefs)
   put({
     { "  " },
     { "engawa", "EngawaBrand" },
-    { "  /  ", "EngawaSeparator" },
+    { " · ", "EngawaSeparator" },
     { s.scope.name or t.veranda, "EngawaScope" },
   })
   local status_text = line(s.offline or (state and i18n.status(state, t)) or t.starting)
@@ -88,55 +105,89 @@ function M.build(s, t, room, has_rules, has_prefs)
         { "  " },
         { "#", "EngawaRoomMark" },
         { display_name(room), "EngawaRoom" },
-        { "  /  ", "EngawaSeparator" },
+      })
+      put({
+        { "    " },
         { policy(t, room.history), policy_group(room.history) },
       })
     else
       put({ { "  " }, { t.current_room, "EngawaHeader" } })
     end
     if room and room.alias then
-      put({ { "  " }, { t.official:format(line(room.name)), "EngawaHint" } })
+      put({ { "    " }, { t.official:format(line(room.name)), "EngawaHint" } })
     end
     if room and room.visibility == "muted" then
-      put({ { "  " }, { "⊘ " .. t.room_muted, "EngawaMuted" } })
+      put({ { "    " }, { "⊘ " .. t.room_muted, "EngawaMuted" } })
     end
     hints(t.room_keys)
+    local extra = {}
     if has_prefs and room then
-      hints(t.pref_key)
+      vim.list_extend(extra, t.pref_key)
     end
     if has_rules then
-      hints(t.moderation_keys)
+      vim.list_extend(extra, t.moderation_keys)
     end
     if room and room.owned == true then
-      hints(t.owner_keys)
+      vim.list_extend(extra, t.owner_keys)
+    end
+    if #extra > 0 then
+      hints(extra)
     end
     rule()
     put({ { "  " }, { t.messages, "EngawaHeader" } })
+    add("")
     if #state.messages == 0 then
       put({ { "  " }, { t.empty_messages, "EngawaEmpty" } })
     end
-    local gutter = string.rep(" ", vim.fn.strdisplaywidth(t.me))
+    local self_prefix = "  │ "
+    local other_prefix = string.rep(" ", vim.fn.strdisplaywidth(self_prefix))
+    local prev
     for _, message in ipairs(state.messages) do
-      local author = line(message.author or t.anonymous)
-      local author_group = message.mine and "EngawaMine" or highlights.author(message)
-      for i, part in ipairs(vim.split(message.text, "\n", { plain = true })) do
-        local parts
-        if i == 1 then
-          parts = {
-            message.mine and { t.me, "EngawaMineMark" } or { gutter },
-            { " │ ", "EngawaGutter" },
-            { author, author_group },
-            { " │ ", "EngawaGutter" },
-          }
-        else
-          parts = { { gutter .. " │ ", "EngawaGutter" } }
+      if not same_sender(prev, message) then
+        if prev then
+          add("")
         end
+        local author = line(message.author or t.anonymous)
+        if message.mine then
+          put({
+            { "  " },
+            { "│", "EngawaMineBar" },
+            { " " },
+            { t.me, "EngawaMineMark" },
+            { " · ", "EngawaSeparator" },
+            { author, "EngawaMine" },
+          }, message, message.id .. ":author")
+        else
+          put({
+            { "  " },
+            { author, highlights.author(message) },
+          }, message, message.id .. ":author")
+        end
+      end
+      local body_group = message.mine and "EngawaMineMessage" or "EngawaMessage"
+      for i, part in ipairs(vim.split(message.text, "\n", { plain = true })) do
         local body = line(part)
-        parts[#parts + 1] = { body, "EngawaMessage" }
+        local parts
+        if message.mine then
+          if body == "" then
+            parts = { { "  " }, { "│", "EngawaMineBar" } }
+          else
+            parts = { { "  " }, { "│", "EngawaMineBar" }, { " " }, { body, body_group } }
+          end
+        else
+          if body == "" then
+            parts = {}
+          else
+            parts = { { other_prefix }, { body, body_group } }
+          end
+        end
         put(parts, message, message.id .. ":" .. i, function(spans, text)
-          highlights.mention_spans(body, #text - #body, spans)
+          if body ~= "" then
+            highlights.mention_spans(body, #text - #body, spans)
+          end
         end)
       end
+      prev = message
     end
   else
     put({ { "  " }, { s.hidden and t.hidden_rooms or t.room_list, "EngawaHeader" } })
@@ -150,32 +201,40 @@ function M.build(s, t, room, has_rules, has_prefs)
     end
     rule()
     local rooms = state and (s.hidden and state.hidden_rooms or state.rooms)
-    if rooms and #rooms == 0 then
-      put({ { "  " }, { s.hidden and t.empty_hidden or t.empty_rooms, "EngawaEmpty" } })
+    if rooms then
+      add("")
+      if #rooms == 0 then
+        put({ { "  " }, { s.hidden and t.empty_hidden or t.empty_rooms, "EngawaEmpty" } })
+      end
     end
-    for _, room in ipairs(rooms or {}) do
+    for idx, entry in ipairs(rooms or {}) do
+      if idx > 1 then
+        add("")
+      end
       local status, group
       if s.hidden then
-        if room.visibility == "blocked" then
+        if entry.visibility == "blocked" then
           status, group = "✗ " .. t.room_blocked, "EngawaBlocked"
         else
           status, group = "⊘ " .. t.room_muted, "EngawaMuted"
         end
-      elseif room.active then
+      elseif entry.active then
         status, group = "● " .. t.active, "EngawaActive"
       end
-      local parts = {
+      put({
         { "  " },
         { "#", "EngawaRoomMark" },
-        { display_name(room), "EngawaRoom" },
-        { "  /  ", "EngawaSeparator" },
-        { room.history and t.retained_short or t.live_short, policy_group(room.history) },
+        { display_name(entry), "EngawaRoom" },
+      }, entry, entry.id)
+      local detail = {
+        { "    " },
+        { entry.history and t.retained_short or t.live_short, policy_group(entry.history) },
       }
       if status then
-        parts[#parts + 1] = { "  /  ", "EngawaSeparator" }
-        parts[#parts + 1] = { status, group }
+        detail[#detail + 1] = { " · ", "EngawaSeparator" }
+        detail[#detail + 1] = { status, group }
       end
-      put(parts, room, room.id)
+      put(detail, entry, entry.id .. ":detail")
     end
   end
   return rows, targets, keys, hl

@@ -86,11 +86,11 @@ vim.api.nvim_set_hl(0, "EngawaAuthor1", { fg = "#ff8800" })
 vim.api.nvim_set_hl(0, "EngawaSelected", { link = "Visual" })
 ```
 
-See `:help engawa-highlights` for the full list. Status symbols (`●` active, `⊘` muted, `✗` blocked/offline) keep meaning without colour.
+See `:help engawa-highlights` for the full list. Rooms and messages use a stacked layout with fixed body alignment so long names, CJK text, emoji, and narrow windows stay aligned without truncating names. Status symbols (`●` active, `⊘` muted, `✗` blocked/offline) and the left rail (`│`) plus `You` marker on your own messages keep meaning without colour; customize self-message styling with `EngawaMineMessage` and `EngawaMineBar`.
 
 ## History and privacy
 
-`:Engawa` uses the desktop node's `config.toml`; no Lua setting is needed for a handle. Set `[identity]`, `name = "ゆき"` and optionally `trip = true`, then reopen the session. Omit the section to post anonymously. A `◆` mark identifies the same signing key across rooms on this veranda, not a real-world person. A separate column marks your own messages.
+`:Engawa` uses the desktop node's `config.toml`; no Lua setting is needed for a handle. Set `[identity]`, `name = "ゆき"` and optionally `trip = true`, then reopen the session. Omit the section to post anonymously. A `◆` mark identifies the same signing key across rooms on this veranda, not a real-world person. A left rail (`│`) and `You` label mark your own messages.
 
 - **Live only:** Messages already received stay in your session's memory when you switch rooms on a veranda. You won't receive new messages from rooms you've left. Closing the session discards the cache; the node doesn't save the text to SQLite.
 - **With history:** When another peer has the history, you can sync its most recent 200 posts per room within seven days, across all authors. The desktop node can optionally keep more on this device (`[history] days` and `posts`); this doesn't increase what other peers can fetch.

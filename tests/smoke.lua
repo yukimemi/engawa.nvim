@@ -60,7 +60,7 @@ local function run()
   visible("二行目")
   visible("こんにちは、縁側")
   if identity then
-    visible("自分 │ ゆき ◆")
+    visible("│ 自分 · ゆき ◆")
   end
   assert(api.nvim_get_current_buf() == chat)
   api.nvim_win_set_cursor(0, { row("こんにちは、縁側"), 0 })

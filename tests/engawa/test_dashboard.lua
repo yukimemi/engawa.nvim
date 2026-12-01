@@ -18,7 +18,7 @@ T["an unavailable node leaves one private dashboard that can be closed and reope
   eq(options.modifiable, false)
   local text = table.concat(api.nvim_buf_get_lines(dashboard, 0, -1, false), "\n")
   eq(text:find("engawa not found. Check PATH or g:engawa_command.", 1, true) ~= nil, true)
-  eq(text:find("Veranda  /  Choose a room", 1, true) ~= nil, true)
+  eq(text:find("Veranda · Choose a room", 1, true) ~= nil, true)
   eq(vim.fn.maparg("b", "n", false, true).desc, "Leave the room and return to the veranda")
   eq(vim.fn.maparg("M", "n"), "")
   eq(vim.fn.maparg("m", "n"), "")
@@ -43,7 +43,7 @@ T["Japanese startup errors and shortcuts work before the node is available"] = f
   vim.cmd("Engawa")
   local text = table.concat(api.nvim_buf_get_lines(0, 0, -1, false), "\n")
   eq(text:find("engawa が見つかりません。", 1, true) ~= nil, true)
-  eq(text:find("縁側  /  履歴の設定", 1, true) ~= nil, true)
+  eq(text:find("縁側 · 履歴の設定", 1, true) ~= nil, true)
   eq(vim.fn.maparg("b", "n", false, true).desc, "退室して縁側に戻る")
   vim.cmd("normal q")
   vim.g.engawa_language = nil
