@@ -202,13 +202,16 @@ local function setup_isolated_demo()
   vim.env.ENGAWA_INVITE_RELAY = nil
   vim.env.ENGAWA_NO_AUTOUPDATE = "1"
   vim.env.ENGAWA_LANGUAGE = "en"
+  vim.env.NO_PROXY = "*"
+  vim.env.no_proxy = "*"
 
   local base_cfg = root .. "/base-veranda.toml"
   local gen = vim.system({ engawa_bin, "veranda", "new", "demo", "--out", base_cfg }):wait(5000)
   assert(gen.code == 0, "failed to generate ephemeral veranda config: " .. (gen.stderr or ""))
   local base_lines = vim.fn.readfile(base_cfg)
 
-  local function write_profile_config(path, display_name)
+  local function write_profile_config(display_name)
+    local path = root .. "/" .. display_name .. ".toml"
     local lines = { "auto_update = false", "" }
     vim.list_extend(lines, base_lines)
     vim.list_extend(lines, {
@@ -218,14 +221,12 @@ local function setup_isolated_demo()
       "trip = false",
     })
     assert(vim.fn.writefile(lines, path) == 0, "failed to write demo config: " .. path)
+    return path
   end
 
-  local cfg_hana = root .. "/hana.toml"
-  local cfg_ren = root .. "/ren.toml"
-  local cfg_yuki = root .. "/yuki.toml"
-  write_profile_config(cfg_hana, "hana")
-  write_profile_config(cfg_ren, "ren")
-  write_profile_config(cfg_yuki, "yuki")
+  local cfg_hana = write_profile_config("hana")
+  local cfg_ren = write_profile_config("ren")
+  local cfg_yuki = write_profile_config("yuki")
 
   -- 1. Start seed peer (hana) bound strictly to loopback.
   vim.env.ENGAWA_PEER = "loopback"
@@ -260,14 +261,17 @@ local function setup_isolated_demo()
   vim.env.ENGAWA_DATA_DIR = root .. "/data-yuki"
   vim.env.ENGAWA_CONFIG = cfg_yuki
   local client_yuki, req_yuki = start_node({})
-  until_true("editor bootstrap did not discover #engawa-dev", function()
-    for _, room in ipairs(req_yuki("state").rooms or {}) do
-      if room.id == room_id then
-        return true
+  local function discover(request, name)
+    until_true(name .. " did not discover #engawa-dev", function()
+      for _, room in ipairs(request("state").rooms or {}) do
+        if room.id == room_id then
+          return true
+        end
       end
-    end
-    return false
-  end)
+      return false
+    end)
+  end
+  discover(req_yuki, "editor bootstrap")
   req_yuki("join", { id = room_id })
   req_yuki("send", { text = "Nice! Checking it right from Neovim with @hana." })
   until_true("seed peer did not sync yuki's seeded message", function()
@@ -275,23 +279,11 @@ local function setup_isolated_demo()
   end)
   req_yuki("leave", vim.empty_dict())
   client_yuki.close()
-  for i = #peers, 1, -1 do
-    if peers[i] == client_yuki then
-      table.remove(peers, i)
-      break
-    end
-  end
+  table.remove(peers) -- The bootstrap client was started last.
   vim.wait(300)
 
   -- Peer ren joins and sends a follow-up message.
-  until_true("peer ren did not discover #engawa-dev", function()
-    for _, room in ipairs(req_ren("state").rooms or {}) do
-      if room.id == room_id then
-        return true
-      end
-    end
-    return false
-  end)
+  discover(req_ren, "peer ren")
   req_ren("join", { id = room_id })
   req_ren("send", { text = "Works cleanly in a side split too — try multiline compose." })
   until_true("seed peer did not sync ren's seeded message", function()
@@ -340,11 +332,16 @@ local function setup_isolated_demo()
   end, { ["repeat"] = -1 })
 
   -- Emit lightweight UI state snapshots for deterministic state-based recording.
+  local sized_win
   state_timer = vim.fn.timer_start(100, function()
     if cleaned then
       return
     end
     local buf, win = find_engawa_buf()
+    if win and win ~= sized_win then
+      api.nvim_win_set_width(win, math.floor(vim.o.columns * 0.72))
+      sized_win = win
+    end
     local snapshot = {
       ready = true,
       mode = api.nvim_get_mode().mode,

@@ -21,8 +21,8 @@ const repoRoot = path.resolve(__dirname, "..", "..");
 const initLua = path.join(__dirname, "init.lua");
 const outputPath = path.resolve(process.argv[2] || path.join(repoRoot, "assets", "demo.gif"));
 
-const VIEWPORT_WIDTH = 1120;
-const VIEWPORT_HEIGHT = 680;
+const VIEWPORT_WIDTH = 1200;
+const VIEWPORT_HEIGHT = 720;
 const BG_COLOR = "#1c1c1c";
 
 function sleep(ms) {
@@ -225,6 +225,13 @@ async function main() {
   fs.mkdirSync(framesDir, { recursive: true });
   const stateFile = path.join(tmpDir, "state.json");
   const chromeProfile = path.join(tmpDir, "chrome-profile");
+  // Prevent an OS password probe when starting a fresh Chromium profile on Windows.
+  if (process.platform === "win32") {
+    fs.mkdirSync(chromeProfile);
+    fs.writeFileSync(path.join(chromeProfile, "Local State"), JSON.stringify({
+      password_manager: { os_password_blank: false, os_password_last_changed: "9223372036854775807" },
+    }));
+  }
 
   const ttydPort = await getFreePort();
   const cdpPort = await getFreePort();
@@ -254,7 +261,7 @@ async function main() {
         "-p",
         String(ttydPort),
         "-t",
-        "fontSize=15",
+        "fontSize=18",
         "-t",
         `fontFamily=${fontFamily}`,
         "-t",

@@ -140,3 +140,38 @@ How isolation, capture, optimization, and cleanup work:
 - `scripts/demo/record.mjs` launches `ttyd` on `127.0.0.1` and drives the session in headless Chromium via Chrome DevTools Protocol, synchronizing each step on actual buffer state (opening `:Engawa`, selecting `#engawa-dev`, viewing the stacked chat, typing and sending a multiline message, and receiving a loopback reply).
 - Frames are encoded to `assets/demo.gif` with two-pass FFmpeg palette optimization (`palettegen=stats_mode=diff` + `paletteuse=diff_mode=rectangle`, infinite loop).
 - Temporary directories, loopback peer nodes, `ttyd`, and the headless browser are cleaned up automatically on exit or error. You can also launch the isolated fixture interactively with `nvim --clean -u scripts/demo/init.lua`.
+
+#### Manual capture without the automated recorder
+
+Use a terminal with an 18 px monospace font, a 1200×720 content area, and the
+dark retrobox theme supplied by the fixture. Launch `nvim --clean -u scripts/demo/init.lua`
+from the repository root. No browser, ttyd, Node.js, or FFmpeg is required.
+Wait for the sample configuration buffer, then capture ten screenshots of the
+same terminal content rectangle as `frame-00.png` through `frame-09.png`:
+
+1. Initial sample configuration buffer.
+2. Type `:Engawa` without pressing Enter.
+3. Press Enter and wait for the room list.
+4. Move with `j` or `k` to `#engawa-dev`.
+5. Press Enter and wait for the stacked chat with the seeded own message.
+6. Press `i` to open the composer.
+7. Type `Just joined from :Engawa!`.
+8. Press Enter and type `Multiline compose feels great @ren`.
+9. Press Esc to switch to Normal mode.
+10. Press Enter to send; wait for the reply `Welcome @yuki! Looks sharp from here.`
+
+With ImageMagick, crop the screenshots to the common content area
+(adjust the offset to match the terminal window if needed), assign delays in
+centiseconds, optimize changed regions, and loop:
+
+```sh
+magick -delay 100 frame-00.png -delay 100 frame-01.png \
+  -delay 150 frame-02.png -delay 100 frame-03.png \
+  -delay 240 frame-04.png -delay 65 frame-05.png \
+  -delay 120 frame-06.png -delay 170 frame-07.png \
+  -delay 55 frame-08.png -delay 270 frame-09.png \
+  -crop 1200x720+0+0 +repage -colors 256 -layers Optimize -loop 0 assets/demo.gif
+```
+
+Check a full loop for readability and confirm that the README image resolves.
+Quit with `:qa!` to clean up the temporary profiles and delete the intermediate screenshots.
