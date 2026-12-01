@@ -22,8 +22,8 @@ room arguments still work. Non-split modifiers such as |:tab| are not
 forwarded to the split.
 
 Command-based lazy loading must replay the modifiers on the first call.
-If your loader drops them, preload the plugin or expect the default position
-on that call.
+lazy.nvim does; this is unverified for rvpm on_cmd. If a loader drops them,
+the first call opens at the default position; preload the plugin to avoid it.
 
 MESSAGE COMPOSER                                  *engawa-composer*
 

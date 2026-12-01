@@ -55,7 +55,7 @@ To override `vim.g.engawa_position` for one opening, prefix `Engawa` with native
 
 Modifiers work as on `:split`: `:topleft Engawa` opens at the top even with a left default. `:belowright horizontal Engawa` opens below the current window; `:vertical Engawa` follows `'splitright'`. These commands leave `vim.g.engawa_position`, `'splitright'`, and `'splitbelow'` unchanged. An existing dashboard is focused, not moved. Unrelated modifiers such as `:tab` are not forwarded to the split.
 
-The current [rvpm `on_cmd` loader](https://github.com/yukimemi/rvpm/blob/main/src/loader.rs) and [lazy.nvim `cmd` handler](https://github.com/folke/lazy.nvim/blob/main/lua/lazy/core/handler/cmd.lua) replay the first command with its modifiers. If your loader drops modifiers, the first invocation uses the configured position; preload the plugin if that opening needs an override.
+Lazy loading: lazy.nvim's `cmd` handler re-runs the command with the original modifiers. I could not verify that rvpm `on_cmd` replays modifiers; if a loader drops them, the first invocation opens at the configured position. Preload the plugin if that opening needs an override.
 
 Without `vim.g.engawa_language`, the dashboard uses English until the local node reports its configured language. Older nodes default to English. Set the override before opening a session to use it from startup, including for errors.
 
