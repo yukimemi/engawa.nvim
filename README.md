@@ -154,11 +154,11 @@ How isolation, capture, optimization, and cleanup work:
 
 You can also regenerate `assets/demo.gif` headlessly in CI via the manual **Regenerate demo GIF** workflow (`.github/workflows/demo-gif.yml`). The workflow runs from the default branch (`main`) only.
 
-From the GitHub **Actions** tab, select **Regenerate demo GIF**, choose **Run workflow** on `main`, and optionally specify `engawa_version` (defaults to `v0.9.0`, matching `smoke.yml`). Or trigger it with the GitHub CLI:
+From the GitHub **Actions** tab, select **Regenerate demo GIF**, choose **Run workflow** on `main`, and optionally specify `engawa_version` (defaults to `v0.12.0`, matching `smoke.yml`). Or trigger it with the GitHub CLI:
 
 ```sh
 gh workflow run demo-gif.yml --ref main
-gh workflow run demo-gif.yml --ref main -f engawa_version=v0.9.0
+gh workflow run demo-gif.yml --ref main -f engawa_version=v0.12.0
 ```
 
 The workflow runs `scripts/demo/record.mjs` into a temporary file, verifies the GIF dimensions (`1200x720`) and frame count with `ffprobe`, updates `assets/demo.gif`, and publishes the output:

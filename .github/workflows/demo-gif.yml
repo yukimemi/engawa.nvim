@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       engawa_version:
-        description: "Engawa release tag to record against (e.g. v0.9.0)"
+        description: "Engawa release tag to record against (e.g. v0.12.0)"
         required: false
-        default: "v0.9.0"
+        default: "v0.12.0"
         type: string
 
 permissions:
@@ -42,7 +42,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TTYD_VERSION: "1.7.7"
           TTYD_SHA256: "8a217c968aba172e0dbf3f34447218dc015bc4d5e59bf51db2f2cd12b7be4f55"
-          ENGAWA_VERSION: ${{ inputs.engawa_version || 'v0.9.0' }}
+          ENGAWA_VERSION: ${{ inputs.engawa_version || 'v0.12.0' }}
         run: |
           set -euo pipefail
           sudo apt-get update
