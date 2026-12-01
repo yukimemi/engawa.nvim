@@ -49,25 +49,22 @@ T["Japanese startup errors and shortcuts work before the node is available"] = f
   vim.g.engawa_language = nil
 end
 
-T["only recognized legacy statuses are translated; diagnostic data is preserved"] = function()
+T["language selection honors g:engawa_language and node status is rendered verbatim"] = function()
   local i18n = require("engawa.i18n")
+  local view = require("engawa.view")
   vim.g.engawa_language = nil
-  local en, ja = i18n.get(), i18n.get("ja")
-  local old = { status = "非公開ロビーに接続" }
-  eq(i18n.status(old, en), "Connected to the private veranda")
-  eq(i18n.status(old, ja), "非公開の縁側に接続")
-  eq(
-    i18n.status({ status = "招待用リレーに接続できません: 例: 42%" }, en),
-    "Cannot connect to the invitation relay: 例: 42%"
-  )
-  eq(i18n.status({ status = "unknown diagnostic: %1" }, ja), "unknown diagnostic: %1")
-  eq(i18n.status({ language = "ja", status = "招待用リレーに接続中" }, en), "招待用リレーに接続中")
   eq(i18n.get("unsupported").veranda, "Veranda")
+  eq(i18n.get("ja").veranda, "縁側")
   vim.g.engawa_language = "en"
   eq(i18n.get("ja").veranda, "Veranda")
   vim.g.engawa_language = "ja"
   eq(i18n.get("en").veranda, "縁側")
   vim.g.engawa_language = nil
+  local rows = view.build({
+    scope = {},
+    state = { language = "ja", status = "招待用リレーに接続中", rooms = {}, hidden_rooms = {} },
+  }, i18n.get("en"), nil, false, true)
+  eq(rows[2]:find("招待用リレーに接続中", 1, true) ~= nil, true)
 end
 
 T["split position sets the actual dashboard layout without changing split options"] = function()

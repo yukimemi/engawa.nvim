@@ -6,7 +6,7 @@ Join a veranda without leaving Neovim. Run `:Engawa` to open its room list in a 
 
 ## Installation
 
-You need Neovim 0.10 or newer, `curl`, and the `engawa` executable from [engawa-chat](https://crates.io/crates/engawa-chat):
+You need Neovim 0.10 or newer, `curl`, and the current `engawa` executable from [engawa-chat](https://crates.io/crates/engawa-chat). The plugin follows the current node release; integration tests run against v0.12.0.
 
 ```sh
 cargo install --locked engawa-chat
@@ -57,7 +57,7 @@ Modifiers work as on `:split`: `:topleft Engawa` opens at the top even with a le
 
 Lazy loading: lazy.nvim's `cmd` handler re-runs the command with the original modifiers. I could not verify that rvpm `on_cmd` replays modifiers; if a loader drops them, the first invocation opens at the configured position. Preload the plugin if that opening needs an override.
 
-Without `vim.g.engawa_language`, the dashboard uses English until the local node reports its configured language. Older nodes default to English. Set the override before opening a session to use it from startup, including for errors.
+Without `vim.g.engawa_language`, the dashboard uses English until the local node reports its configured language. Set the override before opening a session to use it from startup, including for errors.
 
 Inside a room you own, press `R` to rename it (`Enter` confirms), or `D` and choose **Close room** to close it. Other participants cannot rename or close the room.
 
@@ -67,8 +67,6 @@ Press `P` on any room in a list, or inside the room, for **Personal room setting
 - **Mute room:** hide it from the ordinary room list and activity indicators. You can stay in the room, or open it later from **Hidden rooms** (`H` in the veranda).
 - **Block room:** confirm to hide it and leave immediately if joined. You cannot join or sync that room until you restore it. Blocking does not erase saved messages.
 - **Restore to room list:** press `H` in the veranda, select the hidden room, press `P`, and restore it. Its alias is kept. Press `H` again for the ordinary list.
-
-Personal room settings require Engawa v0.9.0 or later. Older nodes keep their original room list and shortcuts; the plugin does not map `P` or `H` for them.
 
 ## Controls
 
@@ -111,8 +109,8 @@ See `:help engawa-highlights` for the full list. Rooms and messages use a stacke
 - **With history:** When another peer has the history, you can sync its most recent 200 posts per room within seven days, across all authors. The desktop node can optionally keep more on this device (`[history] days` and `posts`); this doesn't increase what other peers can fetch.
 - Each room belongs to one veranda and its history policy cannot change. Participants can record what they receive. Anonymity means no account or public real name, not IP anonymity. Withdrawal cannot erase screenshots or backups.
 - Local rules are saved by the node for this profile, veranda and room. They aren't shared with peers. **Mute** hides a key's posts without changing stored or shared history. **Block** also discards incoming posts from that key and withholds its posts from peer history requests; it isn't a network ban and doesn't stop transport forwarding. Allowing the key reveals posts still held locally. Withdrawals are always honored.
-- Word filters hide messages containing the exact, case-sensitive text in their **body**, not their author name. Removing a filter restores matching posts still held locally. Each room allows 32 distinct filters (1–96 UTF-8 bytes after trimming) and 128 muted or blocked keys in total. Rules target signing keys, not people; changing keys bypasses a key rule. Older nodes without local rules don't show these controls.
-- Moderation-capable nodes also limit bursts from a single signing key in a room: up to 5 distinct posts per 10-second bucket and 30 per 10-minute bucket. The node uses signed UTC post times, not the time it receives a batch of history. This is a local limit, not a global quota per person.
+- Word filters hide messages containing the exact, case-sensitive text in their **body**, not their author name. Removing a filter restores matching posts still held locally. Each room allows 32 distinct filters (1–96 UTF-8 bytes after trimming) and 128 muted or blocked keys in total. Rules target signing keys, not people; changing keys bypasses a key rule.
+- The node also limits bursts from a single signing key in a room: up to 5 distinct posts per 10-second bucket and 30 per 10-minute bucket. The node uses signed UTC post times, not the time it receives a batch of history. This is a local limit, not a global quota per person.
 
 The plugin starts `engawa serve --stdio` for this session and closes its stdin on cleanup. You do not have to run a server first. Requests go to its loopback HTTP address through `curl`, with the bearer token and request body passed via stdin rather than the command line. The chat and draft buffers have swap, undo and modelines disabled; no transcript file is written by the plugin. Other plugins, manual yanks, terminal capture, and your operating system are outside these guarantees.
 
@@ -131,9 +129,7 @@ To exercise the full chat flow, point `ENGAWA_BIN` at a real executable. Leave `
 ENGAWA_BIN="$(command -v engawa)" nvim --headless -u NONE -l tests/smoke.lua
 ```
 
-With a moderation-capable node, `ENGAWA_BIN="$(command -v engawa)" nvim --headless -u NONE -l tests/navigation.lua --moderation` exercises room-scoped moderation using a private loopback peer.
-
-With a room-preference-capable node, `ENGAWA_BIN=/path/to/engawa nvim --headless -u NONE -l tests/navigation.lua --room-prefs` exercises a non-owner's local alias, hidden lists, stale confirmations, block/restore, and offline recovery using a temporary profile and a private loopback peer.
+`ENGAWA_BIN="$(command -v engawa)" nvim --headless -u NONE -l tests/navigation.lua` exercises scope isolation, delayed room navigation, draft protection, and owner actions using a private loopback peer; add `--moderation` to exercise room-scoped moderation, or `--room-prefs` to exercise a non-owner's local alias, hidden lists, stale confirmations, block/restore, and offline recovery.
 
 ### Re-recording the demo GIF
 

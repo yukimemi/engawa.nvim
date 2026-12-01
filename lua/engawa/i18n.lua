@@ -206,38 +206,4 @@ function M.get(language)
   return language == "ja" and ja or en
 end
 
--- Only older nodes need a compatibility translation. Never rewrite a modern
--- node's localized status or run substitutions over arbitrary diagnostics.
-local legacy = {
-  ["ロビーで参加者を探しています"] = "Looking for participants on the veranda",
-  ["公開の縁側に接続しました"] = "Connected to the public veranda",
-  ["公開の縁側に接続中（公開ピア探索は利用できません。再試行中）"] = "Connected to the public veranda; retrying public peer discovery",
-  ["接続中のピアはいません。公開ピア探索は利用できません。再試行中です（招待で参加できます）"] = "No peers connected. Retrying public peer discovery; you can join by invitation.",
-  ["接続中のピアはいません。他の参加者を待っています"] = "No peers connected. Waiting for other participants.",
-  ["DHT探索を利用できません（公開ピア探索と招待で参加できます）"] = "DHT discovery unavailable. Use public peer discovery or an invitation.",
-  ["招待用リレーに接続"] = "Connected to the invitation relay",
-  ["招待用リレーに接続中"] = "Connecting to the invitation relay",
-  ["公開ロビーのピアを探索中"] = "Looking for peers on the public veranda",
-  ["非公開ロビーのピアを探索中"] = "Looking for peers on the private veranda",
-  ["公開ロビーに接続"] = "Connected to the public veranda",
-  ["非公開ロビーに接続"] = "Connected to the private veranda",
-  ["公開ロビーに接続できません（招待で参加できます）"] = "Cannot connect to the public veranda. You can join by invitation.",
-  ["非公開ロビーに接続できません（招待で参加できます）"] = "Cannot connect to the private veranda. You can join by invitation.",
-}
-
-function M.status(state, t)
-  local status = state.status
-  if not status or state.language ~= nil then
-    return status
-  end
-  if legacy[status] then
-    return t == ja and status:gsub("公開ロビー", "公開の縁側"):gsub("ロビー", "縁側") or legacy[status]
-  end
-  local detail = status:match("^招待用リレーに接続できません: (.+)$")
-  if detail and t == en then
-    return "Cannot connect to the invitation relay: " .. detail
-  end
-  return status
-end
-
 return M

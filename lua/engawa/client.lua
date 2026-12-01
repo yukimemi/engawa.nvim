@@ -16,7 +16,6 @@ end
 
 function M.start(scope, ready, failure)
   local t = i18n.get()
-  local localized_node = false
   local command = vim.g.engawa_command or "engawa"
   if type(command) ~= "string" or vim.fn.executable(command) ~= 1 then
     return nil, t.no_command
@@ -136,7 +135,7 @@ function M.start(scope, ready, failure)
           callback(t.no_api)
         elseif not status:match("^2") then
           local message = t.http:format(status)
-          if localized_node and body ~= "" then
+          if body ~= "" then
             local detail = vim.trim((body:gsub("%c", " ")))
             if detail ~= "" then
               message = message .. ": " .. vim.fn.strcharpart(detail, 0, 256)
@@ -149,7 +148,6 @@ function M.start(scope, ready, failure)
           local decoded, state = pcall(vim.json.decode, body, { luanil = { object = true } })
           if decoded and type(state) == "table" then
             t = i18n.get(state.language)
-            localized_node = state.language == "en" or state.language == "ja"
             callback(nil, state)
           else
             callback(t.bad_state)

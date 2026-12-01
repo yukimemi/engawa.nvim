@@ -1,4 +1,3 @@
-local i18n = require("engawa.i18n")
 local highlights = require("engawa.highlights")
 local M = {}
 
@@ -76,7 +75,7 @@ function M.build(s, t, room, has_rules, has_prefs)
     { " · ", "EngawaSeparator" },
     { s.scope.name or t.veranda, "EngawaScope" },
   })
-  local status_text = line(s.offline or (state and i18n.status(state, t)) or t.starting)
+  local status_text = line(s.offline or (state and state.status) or t.starting)
   put({
     { "  " },
     { (s.offline and "✗ " or "● "), s.offline and "EngawaError" or "EngawaActive" },
