@@ -44,6 +44,19 @@ vim.g.engawa_language = "ja"     -- optional: "en" or "ja"; overrides the node's
 
 `:Engawa` opens or focuses the dashboard. `:Engawa public #engawa-dev` selects the public veranda; `:Engawa friends #Tea room` selects your private config. `:Engawa #Tea room` stays in the current veranda, or uses your default config if no session is open. An exact official name or local alias must identify one room across **both** the ordinary and hidden lists. If names collide, use the full room ID shown in personal settings. Direct navigation doesn't create rooms, bypass a block, or change another client's selection.
 
+To override `vim.g.engawa_position` for one opening, prefix `Engawa` with native split modifiers. These open at the right, left, bottom, and top edges respectively:
+
+```vim
+:botright vertical Engawa public #Tea room
+:topleft vertical Engawa
+:botright Engawa
+:topleft Engawa
+```
+
+Modifiers work as on `:split`: `:topleft Engawa` opens at the top even with a left default. `:belowright horizontal Engawa` opens below the current window; `:vertical Engawa` follows `'splitright'`. These commands leave `vim.g.engawa_position`, `'splitright'`, and `'splitbelow'` unchanged. An existing dashboard is focused, not moved. Unrelated modifiers such as `:tab` are not forwarded to the split.
+
+Lazy loading: lazy.nvim's `cmd` handler re-runs the command with the original modifiers. I could not verify that rvpm `on_cmd` replays modifiers; if a loader drops them, the first invocation opens at the configured position. Preload the plugin if that opening needs an override.
+
 Without `vim.g.engawa_language`, the dashboard uses English until the local node reports its configured language. Older nodes default to English. Set the override before opening a session to use it from startup, including for errors.
 
 Inside a room you own, press `R` to rename it (`Enter` confirms), or `D` and choose **Close room** to close it. Other participants cannot rename or close the room.

@@ -8,5 +8,10 @@ vim.api.nvim_create_user_command("Engawa", function(opts)
     vim.notify(require("engawa.i18n").get().version, vim.log.levels.ERROR)
     return
   end
-  require("engawa").open(opts.args)
+  local mods = opts.smods
+  local placement
+  if mods.split ~= "" or mods.vertical or mods.horizontal then
+    placement = { split = mods.split, vertical = mods.vertical, horizontal = mods.horizontal }
+  end
+  require("engawa").open(opts.args, placement)
 end, { nargs = "*", desc = require("engawa.i18n").get().command })
