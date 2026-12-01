@@ -6,6 +6,25 @@
                             room ID. A name must be unique across both lists.
                             Omit the veranda to stay in the current one.
 
+Without split modifiers the dashboard uses g:engawa_position ("left",
+"right", or "bottom"; default "bottom"). Override it for one opening: >
+  :botright vertical Engawa
+  :topleft vertical Engawa
+  :botright Engawa
+  :topleft Engawa
+<
+These open at the right, left, bottom, and top edges respectively. Placement
+follows |:split|, not the configured axis: |:topleft| alone is horizontal.
+Use |:aboveleft| or |:belowright| for placement relative to the current
+window. Orientation alone follows 'splitright' or 'splitbelow'. No setting
+is changed. An open dashboard is focused without moving it; veranda and
+room arguments still work. Non-split modifiers such as |:tab| are not
+forwarded to the split.
+
+Command-based lazy loading must replay the modifiers on the first call.
+If your loader drops them, preload the plugin or expect the default position
+on that call.
+
 MESSAGE COMPOSER                                  *engawa-composer*
 
 Press i in a room to write a message. Insert-mode <Enter> inserts a line

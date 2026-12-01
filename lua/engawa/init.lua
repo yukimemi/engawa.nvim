@@ -391,7 +391,7 @@ local function destination(args, t)
   return { name = name, config = config }, room
 end
 
-function M.open(args)
+function M.open(args, placement)
   local t = i18n.get(current and current.state and current.state.language)
   local scope, room, err = destination(args == nil and "" or args, t)
   if not scope then
@@ -421,13 +421,17 @@ function M.open(args)
     previous = current.buf
   end
   if not win then
-    local position = vim.g.engawa_position
-    local split = splits[position == nil and "bottom" or position]
-    if not split then
-      vim.notify(t.position, vim.log.levels.ERROR)
-      return
+    if placement then
+      api.nvim_cmd({ cmd = "split", mods = placement }, {})
+    else
+      local position = vim.g.engawa_position
+      local split = splits[position == nil and "bottom" or position]
+      if not split then
+        vim.notify(t.position, vim.log.levels.ERROR)
+        return
+      end
+      vim.cmd(split)
     end
-    vim.cmd(split)
   end
   local buf = private_buffer()
   api.nvim_win_set_buf(0, buf)

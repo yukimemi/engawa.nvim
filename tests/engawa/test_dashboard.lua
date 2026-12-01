@@ -74,15 +74,16 @@ T["split position sets the actual dashboard layout without changing split option
   vim.g.engawa_command = vim.fn.tempname()
   vim.cmd("runtime plugin/engawa.lua")
   local original = api.nvim_get_current_win()
-  for _, position in ipairs({ "left", "right", "bottom" }) do
-    vim.g.engawa_position = position
+  for _, position in ipairs({ false, "left", "right", "bottom" }) do
+    vim.g.engawa_position = position or nil
     vim.cmd("Engawa")
     local dashboard = api.nvim_get_current_win()
     local first, second = original, dashboard
     if position == "left" then
       first, second = dashboard, original
     end
-    eq(vim.fn.winlayout(), { position == "bottom" and "col" or "row", { { "leaf", first }, { "leaf", second } } })
+    local axis = (not position or position == "bottom") and "col" or "row"
+    eq(vim.fn.winlayout(), { axis, { { "leaf", first }, { "leaf", second } } })
     vim.cmd("normal q")
     eq(api.nvim_get_current_win(), original)
   end
@@ -91,6 +92,105 @@ T["split position sets the actual dashboard layout without changing split option
   eq(api.nvim_get_current_win(), original)
   eq(#api.nvim_list_wins(), 1)
   vim.g.engawa_position = nil
+end
+
+local function mark_current(layout)
+  if layout[1] == "leaf" then
+    if layout[2] == api.nvim_get_current_win() then
+      layout[2] = "current"
+    end
+  else
+    for _, child in ipairs(layout[2]) do
+      mark_current(child)
+    end
+  end
+  return layout
+end
+
+T["split modifiers place the dashboard exactly like a native split in a nested layout"] = function()
+  vim.g.engawa_command = vim.fn.tempname()
+  vim.g.engawa_position = "invalid"
+  vim.cmd("runtime plugin/engawa.lua")
+  vim.cmd("vsplit")
+  vim.cmd("split")
+  local anchor = api.nvim_get_current_win()
+  local right, below = vim.o.splitright, vim.o.splitbelow
+  for _, option in ipairs({ true, false }) do
+    vim.o.splitright, vim.o.splitbelow = option, option
+    for _, mods in ipairs({
+      "botright vertical",
+      "topleft vertical",
+      "botright",
+      "topleft",
+      "aboveleft vertical",
+      "belowright horizontal",
+      "vertical",
+      "horizontal",
+      "horizontal vertical",
+      "vertical horizontal",
+    }) do
+      vim.cmd(mods .. " split")
+      local expected = mark_current(vim.fn.winlayout())
+      vim.cmd("close")
+      api.nvim_set_current_win(anchor)
+      vim.cmd(mods .. " Engawa")
+      eq(mark_current(vim.fn.winlayout()), expected)
+      vim.cmd("normal q")
+      api.nvim_set_current_win(anchor)
+    end
+  end
+  vim.cmd("only")
+  vim.o.splitright, vim.o.splitbelow = right, below
+  vim.g.engawa_position = nil
+end
+
+T["placement overrides last one opening and unrelated modifiers keep the default"] = function()
+  vim.g.engawa_command = vim.fn.tempname()
+  vim.g.engawa_position = "left"
+  vim.cmd("runtime plugin/engawa.lua")
+  local original = { "leaf", api.nvim_get_current_win() }
+  local right, below = vim.o.splitright, vim.o.splitbelow
+  vim.cmd("botright Engawa")
+  eq(vim.fn.winlayout(), { "col", { original, { "leaf", api.nvim_get_current_win() } } })
+  vim.cmd("normal q")
+  for _, cmd in ipairs({ "Engawa", "silent tab Engawa" }) do
+    vim.cmd(cmd)
+    eq(#api.nvim_list_tabpages(), 1)
+    eq(vim.fn.winlayout(), { "row", { { "leaf", api.nvim_get_current_win() }, original } })
+    vim.cmd("normal q")
+  end
+  eq({ vim.g.engawa_position, vim.o.splitright, vim.o.splitbelow }, { "left", right, below })
+  vim.g.engawa_position = nil
+end
+
+T["lazy command replay preserves placement and destination; reopening focuses the same session"] = function()
+  local client = require("engawa.client")
+  local start, scopes = client.start, {}
+  client.start = function(scope)
+    table.insert(scopes, scope)
+    return { close = function() end }
+  end
+  vim.g.loaded_engawa = nil
+  api.nvim_create_user_command("Engawa", function(opts)
+    api.nvim_del_user_command("Engawa")
+    vim.cmd("runtime plugin/engawa.lua")
+    vim.cmd({ cmd = "Engawa", args = opts.fargs, mods = opts.smods })
+  end, { nargs = "*" })
+  local original = api.nvim_get_current_win()
+  vim.cmd("botright vertical Engawa public #Tea room")
+  local window, buf = api.nvim_get_current_win(), api.nvim_get_current_buf()
+  local layout = { "row", { { "leaf", original }, { "leaf", window } } }
+  eq(vim.fn.winlayout(), layout)
+  local text = table.concat(api.nvim_buf_get_lines(buf, 0, -1, false), "\n")
+  eq(text:find("Looking for #Tea room…", 1, true) ~= nil, true)
+  api.nvim_set_current_win(original)
+  vim.cmd("topleft vertical Engawa")
+  eq(api.nvim_get_current_win(), window)
+  eq(api.nvim_get_current_buf(), buf)
+  eq(vim.fn.winlayout(), layout)
+  eq(scopes, { { name = "public" } })
+  vim.cmd("normal q")
+  client.start = start
 end
 
 return T

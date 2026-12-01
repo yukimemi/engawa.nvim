@@ -44,6 +44,19 @@ vim.g.engawa_language = "ja"     -- optional: "en" or "ja"; overrides the node's
 
 `:Engawa` opens or focuses the dashboard. `:Engawa public #engawa-dev` selects the public veranda; `:Engawa friends #Tea room` selects your private config. `:Engawa #Tea room` stays in the current veranda, or uses your default config if no session is open. An exact official name or local alias must identify one room across **both** the ordinary and hidden lists. If names collide, use the full room ID shown in personal settings. Direct navigation doesn't create rooms, bypass a block, or change another client's selection.
 
+To override `vim.g.engawa_position` for one opening, prefix `Engawa` with native split modifiers. These open at the right, left, bottom, and top edges respectively:
+
+```vim
+:botright vertical Engawa public #Tea room
+:topleft vertical Engawa
+:botright Engawa
+:topleft Engawa
+```
+
+Modifiers work as on `:split`: `:topleft Engawa` opens at the top even with a left default. `:belowright horizontal Engawa` opens below the current window; `:vertical Engawa` follows `'splitright'`. These commands leave `vim.g.engawa_position`, `'splitright'`, and `'splitbelow'` unchanged. An existing dashboard is focused, not moved. Unrelated modifiers such as `:tab` are not forwarded to the split.
+
+The current [rvpm `on_cmd` loader](https://github.com/yukimemi/rvpm/blob/main/src/loader.rs) and [lazy.nvim `cmd` handler](https://github.com/folke/lazy.nvim/blob/main/lua/lazy/core/handler/cmd.lua) replay the first command with its modifiers. If your loader drops modifiers, the first invocation uses the configured position; preload the plugin if that opening needs an override.
+
 Without `vim.g.engawa_language`, the dashboard uses English until the local node reports its configured language. Older nodes default to English. Set the override before opening a session to use it from startup, including for errors.
 
 Inside a room you own, press `R` to rename it (`Enter` confirms), or `D` and choose **Close room** to close it. Other participants cannot rename or close the room.
