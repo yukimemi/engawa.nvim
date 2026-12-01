@@ -441,6 +441,7 @@ function M.open(args)
   wo.number, wo.relativenumber, wo.spell = false, false, false
   wo.wrap, wo.linebreak, wo.breakindent, wo.cursorline = true, true, true, true
   wo.breakindentopt = "list:-1,min:12"
+  wo.showbreak = "NONE"
   wo.signcolumn, wo.foldmethod, wo.foldenable = "no", "manual", false
   local s = {
     scope = scope,

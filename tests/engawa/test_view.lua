@@ -25,9 +25,11 @@ T["stacked messages align body columns across long, CJK, emoji, multiline and se
       },
       { id = "4", author = "🍵 山田太郎・縁側", sender_key = "k3", text = "CJK and emoji 🎉" },
       { id = "5", author = "花", sender_key = "k4", text = "same name other" },
-      { id = "6", author = "花", mine = true, text = "own reply @花\nown continuation" },
-      { id = "7", author = "花", mine = true, text = "own second post" },
+      { id = "6", author = "花", sender_key = "self", mine = true, text = "own reply @花\nown continuation" },
+      { id = "7", author = "花", sender_key = "self", mine = true, text = "own second post" },
       { id = "8", text = "anonymous body" },
+      { id = "9", author = "花", text = "legacy first" },
+      { id = "10", author = "花", text = "legacy second" },
     }
     for _, ambi in ipairs({ "single", "double" }) do
       vim.o.ambiwidth = ambi
@@ -55,14 +57,20 @@ T["stacked messages align body columns across long, CJK, emoji, multiline and se
         eq(targets[row].key, entry[1])
       end
 
-      -- Consecutive same-sender messages omit repeated author header; distinct sender/mine gets a header + blank gap.
+      -- Shared headings retain their cursor key, but separate posts have a blank gap.
       eq(keys["1:author"] ~= nil, true)
-      eq(keys["2:author"], nil)
-      eq(keys["2:1"], keys["1:1"] + 1)
+      eq(keys["2:author"], keys["2:1"])
+      eq(keys["2:1"], keys["1:1"] + 2)
+      eq(rows[keys["2:1"] - 1], "")
+      eq(targets[keys["2:1"] - 1], nil)
       eq(keys["5:author"] ~= nil, true)
       eq(keys["6:author"] ~= nil, true)
-      eq(keys["7:author"], nil)
-      eq(keys["7:1"], keys["6:2"] + 1)
+      eq(keys["7:author"], keys["7:1"])
+      eq(keys["7:1"], keys["6:2"] + 2)
+      eq(rows[keys["7:1"] - 1], "")
+      eq(targets[keys["7:1"] - 1], nil)
+      eq(keys["9:author"], keys["9:1"] - 1)
+      eq(keys["10:author"], keys["10:1"] - 1)
       eq(rows[keys["6:author"] - 1], "")
       eq(targets[keys["6:author"] - 1], nil)
 
@@ -88,15 +96,9 @@ T["stacked messages align body columns across long, CJK, emoji, multiline and se
       eq(other_groups.EngawaMessage, true)
       eq(other_groups.EngawaMineMessage, nil)
 
-      -- Divider rule stays within 18 display cells even under ambiwidth=double.
-      local found_rule = false
       for _, r in ipairs(rows) do
-        if r:find("─", 1, true) then
-          found_rule = true
-          eq(vim.fn.strdisplaywidth(r) <= 18, true)
-        end
+        eq(r:find("─", 1, true), nil)
       end
-      eq(found_rule, true)
     end
   end, debug.traceback)
   vim.o.ambiwidth = original_ambiwidth
@@ -135,6 +137,7 @@ T["dashboard keeps message selection, targets and draft focus through refresh an
   local original_position = vim.g.engawa_position
   local original_language = vim.g.engawa_language
   local original_select = vim.ui.select
+  local original_showbreak = vim.go.showbreak
   local state = {
     language = "ja",
     status = "接続しました",
@@ -171,6 +174,7 @@ T["dashboard keeps message selection, targets and draft focus through refresh an
   local ok, err = xpcall(function()
     vim.g.engawa_position = "right"
     vim.g.engawa_language = "ja"
+    vim.go.showbreak = ">>"
     require("engawa").open()
     dashboard = api.nvim_get_current_buf()
     local win = api.nvim_get_current_win()
@@ -178,6 +182,7 @@ T["dashboard keeps message selection, targets and draft focus through refresh an
     eq(vim.wo[win].linebreak, true)
     eq(vim.wo[win].breakindent, true)
     eq(vim.wo[win].breakindentopt, "list:-1,min:12")
+    eq(vim.wo[win].showbreak, "NONE")
     eq(vim.bo[dashboard].formatlistpat, [[^  │ ]])
 
     local ns = require("engawa.highlights").ns
@@ -221,7 +226,7 @@ T["dashboard keeps message selection, targets and draft focus through refresh an
     eq(marked("EngawaPolicyRetained", "あとから読める · 直近7日・最大200件") ~= nil, true)
     state.messages = {
       { id = "1", author = "花", sender_key = "first", text = "こんにちは @茶室\n続き" },
-      { id = "2", author = "花", mine = true, text = "返信" },
+      { id = "2", author = "花", sender_key = "self", mine = true, text = "返信" },
     }
     wait_for("EngawaMention", "@茶室")
     local first_body = assert(marked("EngawaMessage", "こんにちは @茶室"))
@@ -241,6 +246,15 @@ T["dashboard keeps message selection, targets and draft focus through refresh an
     assert(vim.wait(3500, function()
       return marked("EngawaMineMessage", "返信") ~= nil
     end))
+
+    -- A newly received earlier post can make the selected author heading disappear.
+    table.insert(
+      state.messages,
+      2,
+      { id = "prior", author = "花", sender_key = "self", mine = true, text = "先の返信" }
+    )
+    wait_for("EngawaMineMessage", "先の返信")
+    eq(api.nvim_win_get_cursor(win)[1], marked("EngawaMineMessage", "返信"))
 
     api.nvim_win_set_cursor(win, { continuation, 0 })
     vim.cmd("normal i")
@@ -264,6 +278,7 @@ T["dashboard keeps message selection, targets and draft focus through refresh an
   vim.ui.select = original_select
   vim.g.engawa_position = original_position
   vim.g.engawa_language = original_language
+  vim.go.showbreak = original_showbreak
   assert(ok, err)
 end
 

@@ -21,13 +21,7 @@ local function same_sender(prev, curr)
   if (prev.mine == true) ~= (curr.mine == true) then
     return false
   end
-  if prev.sender_key ~= nil or curr.sender_key ~= nil then
-    return prev.sender_key == curr.sender_key and (prev.author or "") == (curr.author or "")
-  end
-  if prev.mine == true then
-    return (prev.author or "") == (curr.author or "")
-  end
-  return prev.author ~= nil and prev.author == curr.author
+  return curr.sender_key ~= nil and prev.sender_key == curr.sender_key and (prev.author or "") == (curr.author or "")
 end
 
 function M.build(s, t, room, has_rules, has_prefs)
@@ -72,10 +66,6 @@ function M.build(s, t, room, has_rules, has_prefs)
       parts[#parts + 1] = { item[2], "EngawaHint" }
     end
     put(parts)
-  end
-  local function rule()
-    local width = math.max(1, vim.fn.strdisplaywidth("─"))
-    put({ { "  " .. string.rep("─", math.floor(16 / width)), "EngawaSeparator" } })
   end
   local function policy_group(history)
     return history and "EngawaPolicyRetained" or "EngawaPolicyLive"
@@ -133,9 +123,8 @@ function M.build(s, t, room, has_rules, has_prefs)
     if #extra > 0 then
       hints(extra)
     end
-    rule()
-    put({ { "  " }, { t.messages, "EngawaHeader" } })
     add("")
+    put({ { "  " }, { t.messages, "EngawaHeader" } })
     if #state.messages == 0 then
       put({ { "  " }, { t.empty_messages, "EngawaEmpty" } })
     end
@@ -143,10 +132,8 @@ function M.build(s, t, room, has_rules, has_prefs)
     local other_prefix = string.rep(" ", vim.fn.strdisplaywidth(self_prefix))
     local prev
     for _, message in ipairs(state.messages) do
+      add("")
       if not same_sender(prev, message) then
-        if prev then
-          add("")
-        end
         local author = line(message.author or t.anonymous)
         if message.mine then
           put({
@@ -163,6 +150,8 @@ function M.build(s, t, room, has_rules, has_prefs)
             { author, highlights.author(message) },
           }, message, message.id .. ":author")
         end
+      else
+        keys[message.id .. ":author"] = #rows + 1
       end
       local body_group = message.mine and "EngawaMineMessage" or "EngawaMessage"
       for i, part in ipairs(vim.split(message.text, "\n", { plain = true })) do
@@ -199,10 +188,9 @@ function M.build(s, t, room, has_rules, has_prefs)
       end
       hints(items)
     end
-    rule()
+    add("")
     local rooms = state and (s.hidden and state.hidden_rooms or state.rooms)
     if rooms then
-      add("")
       if #rooms == 0 then
         put({ { "  " }, { s.hidden and t.empty_hidden or t.empty_rooms, "EngawaEmpty" } })
       end

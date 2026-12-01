@@ -37,6 +37,9 @@ These are not moderation or owner actions. In a room, m on someone else's
 message and M manage local posting-key and word filters. Only the owner can
 use R to rename the official room or D to close it for everyone.
 
+Consecutive posts sharing an author and signing key share an author heading.
+Blank lines separate individual posts, including posts under one heading.
+
 HIGHLIGHTS                                             *engawa-highlights*
 
 All colours come from named groups defined with `default = true`, linked to
@@ -50,7 +53,7 @@ markers (● active, ⊘ muted, ✗ blocked or offline, ! error) and the left ra
   EngawaBrand            Title            "engawa" in the header
   EngawaScope            Directory        veranda name
   EngawaHeader           Title            section headings
-  EngawaSeparator        NonText          "·" separators and rule lines
+  EngawaSeparator        NonText          "·" separators
   EngawaRoom             Function         room names
   EngawaRoomMark         Special          "#" before a room name
   EngawaPolicyLive       Comment          live-only history policy
@@ -71,7 +74,7 @@ markers (● active, ⊘ muted, ✗ blocked or offline, ! error) and the left ra
                                           stable per-author colours
   EngawaMessage          Normal           other participants' message body
   EngawaMention          Constant         @mentions in message text
-  EngawaGutter           NonText          message gutter "|"
+  EngawaGutter           NonText          legacy gutter group
   EngawaEmpty            Comment          empty-state text
   EngawaSelected         CursorLine       selected row (window-local)
   EngawaFloat            NormalFloat      draft window background
