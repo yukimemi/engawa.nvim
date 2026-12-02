@@ -9,7 +9,7 @@ on:
         default: "v0.12.0"
         type: string
       auto_merge:
-        description: "Opt-in: after the PR on chore/regen-demo-gif is created or updated, enable squash auto-merge so it merges once required checks pass. Requires the KATA_APPLY_TOKEN secret; when unset or false the PR is left open (an existing auto-merge setting is not disabled)."
+        description: "Opt-in: enable squash auto-merge after the PR is created or updated so it merges once required checks pass. When false, disable any existing auto-merge on the demo GIF PR before updating it. Requires the KATA_APPLY_TOKEN secret."
         required: false
         default: false
         type: boolean
@@ -127,6 +127,20 @@ jobs:
             echo "::notice::KATA_APPLY_TOKEN is not configured; skipping PR creation. Download the generated GIF from the 'demo-gif' workflow artifact."
           fi
 
+      - name: Disable existing auto-merge before updating the demo GIF PR
+        if: inputs.auto_merge == false && steps.pr_auth.outputs.has_token == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.KATA_APPLY_TOKEN }}
+          BASE_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          pr_number="$(gh pr list --repo "$GITHUB_REPOSITORY" --head chore/regen-demo-gif \
+            --base "$BASE_BRANCH" --state open --json number,autoMergeRequest,isCrossRepository \
+            --jq '.[] | select(.isCrossRepository == false and .autoMergeRequest != null) | .number')"
+          if [ -n "$pr_number" ]; then
+            gh pr merge --disable-auto --repo "$GITHUB_REPOSITORY" "$pr_number"
+          fi
+
       - name: Open / update PR with regenerated demo GIF
         id: cpr
         if: steps.pr_auth.outputs.has_token == 'true'
@@ -144,7 +158,7 @@ jobs:
             - Engawa release: `${{ steps.engawa.outputs.version }}`
             - Workflow run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
 
-            ${{ inputs.auto_merge && 'Auto-merge (squash) is requested for this PR and completes once required checks pass.' || 'Review the updated GIF before merging. Auto-merge is not enabled for this PR.' }}
+            Review the updated GIF before merging.
           author: "github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>"
           committer: "github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>"
 
