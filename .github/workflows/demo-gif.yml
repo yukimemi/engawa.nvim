@@ -56,7 +56,7 @@ jobs:
           for f in "DejaVu Sans Mono" "Noto Sans Mono CJK JP"; do
             got="$(fc-match "$f" family)"
             echo "fc-match '$f' -> $got"
-            [[ "$got" == *"${f}"* ]] || { echo "::error::Font '$f' did not resolve (got '$got')"; exit 1; }
+            grep -Fxq -- "$f" <<< "${got//,/$'\n'}" || { echo "::error::Font '$f' did not resolve (got '$got')"; exit 1; }
           done
           CHROME_BIN="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium || command -v chromium-browser)"
           echo "CHROME_BIN=$CHROME_BIN" >> "$GITHUB_ENV"

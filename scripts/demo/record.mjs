@@ -393,14 +393,23 @@ async function main() {
         await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
         const ctx = document.createElement('canvas').getContext('2d');
         ctx.font = '18px ' + family;
-        return { narrow: ctx.measureText('iiii').width, wide: ctx.measureText('WWWW').width };
+        const narrow = ctx.measureText('iiii').width;
+        return {
+          narrow,
+          wide: ctx.measureText('WWWW').width,
+          glyphWidth: narrow / 4,
+          cjkWidth: ctx.measureText('日').width,
+          cellWidth: document.querySelector('.xterm-screen').getBoundingClientRect().width / term.cols,
+          rows: term.rows,
+          cols: term.cols,
+        };
       })()`,
     });
     if (fontCheck.exceptionDetails) {
       throw new Error(`font readiness failed: ${JSON.stringify(fontCheck.exceptionDetails)}`);
     }
-    const { narrow, wide } = fontCheck.result.value;
-    console.log(`[font] iiii=${narrow} WWWW=${wide}`);
+    const { narrow, wide, glyphWidth, cjkWidth, cellWidth, rows, cols } = fontCheck.result.value;
+    console.log(`[font] iiii=${narrow} WWWW=${wide} glyphWidth=${glyphWidth} cjkWidth=${cjkWidth} cellWidth=${cellWidth} rows=${rows} cols=${cols}`);
     if (Math.abs(narrow - wide) > 0.5) {
       throw new Error(`font stack did not resolve to a monospace font (iiii=${narrow}, WWWW=${wide})`);
     }
