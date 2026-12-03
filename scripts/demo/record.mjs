@@ -281,7 +281,7 @@ async function main() {
 
   try {
     const fontFamily =
-      "'PlemolJP Console NF', 'UDEV Gothic NF', 'Cascadia Mono', 'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace";
+      "'PlemolJP Console NF', 'UDEV Gothic NF', 'Cascadia Mono', 'JetBrains Mono', 'DejaVu Sans Mono', 'Noto Sans Mono CJK JP', Consolas, monospace";
 
     const ttydEnv = {
       ...process.env,
@@ -302,7 +302,7 @@ async function main() {
         "-t",
         "fontSize=18",
         "-t",
-        `fontFamily=${fontFamily}`,
+        `fontFamily=${JSON.stringify(fontFamily)}`,
         "-t",
         "rendererType=canvas",
         "-t",
@@ -373,6 +373,46 @@ async function main() {
         window.dispatchEvent(new Event('resize'));
       })()`,
     });
+
+    // Make xterm re-measure cell size with the resolved font, not a fallback
+    // measured before the font was available.
+    const fontCheck = await send("Runtime.evaluate", {
+      awaitPromise: true,
+      returnByValue: true,
+      expression: `(async () => {
+        const family = ${JSON.stringify(fontFamily)};
+        const term = window.term;
+        if (!term) throw new Error('window.term is not available; cannot re-measure font');
+        await Promise.all([
+          document.fonts.load('18px ' + family, 'iW\u3042\u2500'),
+          document.fonts.ready,
+        ]);
+        term.options.fontFamily = 'monospace';
+        term.options.fontFamily = family;
+        window.dispatchEvent(new Event('resize'));
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const ctx = document.createElement('canvas').getContext('2d');
+        ctx.font = '18px ' + family;
+        const narrow = ctx.measureText('iiii').width;
+        return {
+          narrow,
+          wide: ctx.measureText('WWWW').width,
+          glyphWidth: narrow / 4,
+          cjkWidth: ctx.measureText('日').width,
+          cellWidth: document.querySelector('.xterm-screen').getBoundingClientRect().width / term.cols,
+          rows: term.rows,
+          cols: term.cols,
+        };
+      })()`,
+    });
+    if (fontCheck.exceptionDetails) {
+      throw new Error(`font readiness failed: ${JSON.stringify(fontCheck.exceptionDetails)}`);
+    }
+    const { narrow, wide, glyphWidth, cjkWidth, cellWidth, rows, cols } = fontCheck.result.value;
+    console.log(`[font] iiii=${narrow} WWWW=${wide} glyphWidth=${glyphWidth} cjkWidth=${cjkWidth} cellWidth=${cellWidth} rows=${rows} cols=${cols}`);
+    if (Math.abs(narrow - wide) > 0.5) {
+      throw new Error(`font stack did not resolve to a monospace font (iiii=${narrow}, WWWW=${wide})`);
+    }
     await sleep(450);
 
     // Focus the terminal canvas before dispatching keyboard input.

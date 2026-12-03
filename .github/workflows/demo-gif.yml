@@ -51,8 +51,13 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ffmpeg fonts-dejavu-core fontconfig
+          sudo apt-get install -y --no-install-recommends ffmpeg fonts-dejavu-core fonts-noto-cjk fontconfig
           fc-cache -f
+          for f in "DejaVu Sans Mono" "Noto Sans Mono CJK JP"; do
+            got="$(fc-match "$f" family)"
+            echo "fc-match '$f' -> $got"
+            grep -Fxq -- "$f" <<< "${got//,/$'\n'}" || { echo "::error::Font '$f' did not resolve (got '$got')"; exit 1; }
+          done
           CHROME_BIN="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium || command -v chromium-browser)"
           echo "CHROME_BIN=$CHROME_BIN" >> "$GITHUB_ENV"
           "$CHROME_BIN" --version
