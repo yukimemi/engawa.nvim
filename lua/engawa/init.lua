@@ -720,7 +720,13 @@ bind_rich = function(s, t)
         return
       end
       accepted()
-      compose(s, t.image_title, { image = image }, true)
+      -- Closing the path prompt from Insert mode leaves a pending stopinsert that would
+      -- swallow the caption composer's startinsert; open it once that has taken effect.
+      vim.schedule(function()
+        if available() and s.state.room == room then
+          compose(s, t.image_title, { image = image }, true)
+        end
+      end)
     end, false)
   end, t.attach_image)
   map(s.buf, "n", "S", function()

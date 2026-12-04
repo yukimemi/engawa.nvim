@@ -201,8 +201,12 @@ T["images are bounded, explicitly attached and saved without overwriting"] = fun
     eq(api.nvim_get_current_buf(), path_prompt)
     eq(ctx.sent, {})
     ctx.submit(source)
-    local caption = api.nvim_get_current_buf()
-    eq(caption ~= path_prompt and caption ~= ctx.dashboard, true)
+    local caption
+    assert(vim.wait(1000, function()
+      caption = api.nvim_get_current_buf()
+      return caption ~= path_prompt and caption ~= ctx.dashboard
+    end))
+    ctx.drafts[caption] = true
     ctx.submit("")
     eq(ctx.sent, { { text = "", rich = { image = { mime = "image/png", data = png } } } })
     eq(api.nvim_get_current_buf(), ctx.dashboard)
@@ -216,6 +220,62 @@ T["images are bounded, explicitly attached and saved without overwriting"] = fun
     eq(ctx.fetched, { id, id })
     eq(api.nvim_get_current_buf(), ctx.dashboard)
   end)
+end
+
+T["the caption composer opens in Insert mode after the path is confirmed from Insert mode"] = function()
+  -- Pending mode changes only take effect when the main loop runs, which a test body
+  -- never yields to, so drive a child Neovim the way a user would.
+  local child = MiniTest.new_child_neovim()
+  local source = vim.fn.tempname() .. ".png"
+  local fd = assert(vim.uv.fs_open(source, "wx", 384))
+  assert(vim.uv.fs_write(fd, bytes, 0) == #bytes)
+  assert(vim.uv.fs_close(fd))
+  local ok, err = pcall(function()
+    child.restart({ "-u", "NONE" })
+    child.lua(
+      [[
+      local key, id = ...
+      vim.opt.runtimepath:prepend(vim.fn.getcwd())
+      _G.sent = {}
+      local state = {
+        room = "a",
+        rooms = { { id = "a", name = "Room", history = true } },
+        rich_messages = true,
+        messages = { { id = id, sender_key = key, author = "Alice", text = "source post" } },
+      }
+      require("engawa.client").start = function(_, ready)
+        vim.schedule(ready)
+        return {
+          close = function() end,
+          request = function(op, data, callback)
+            if op == "send" then
+              _G.sent[#_G.sent + 1] = data
+            end
+            callback(nil, op == "state" and vim.deepcopy(state) or nil)
+          end,
+        }
+      end
+      require("engawa").open()
+      assert(vim.wait(1000, function()
+        return vim.fn.search("source post", "w") > 0
+      end))
+    ]],
+      { key, id }
+    )
+    local dashboard = child.api.nvim_get_current_buf()
+    child.type_keys("A")
+    eq(child.api.nvim_get_mode().mode, "i")
+    child.type_keys(source, "<CR>")
+    eq(child.api.nvim_get_current_buf() ~= dashboard, true)
+    eq(child.api.nvim_get_mode().mode, "i")
+    -- Keystrokes typed into the caption are text, not Normal-mode commands like q or <CR>.
+    child.type_keys("q")
+    eq(child.api.nvim_buf_get_lines(0, 0, -1, false), { "q" })
+    eq(child.lua_get("#_G.sent"), 0)
+  end)
+  child.stop()
+  os.remove(source)
+  assert(ok, err)
 end
 
 T["image files accept exactly 10 MiB and reject larger downloaded images"] = function()
