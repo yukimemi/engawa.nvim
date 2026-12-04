@@ -316,6 +316,7 @@ local function draft(s, title, submit, multiline, initial, completion)
   end
   layout()
   s.stale_draft = false
+  local refresh_mentions
   local function accept()
     if s.stale_draft then
       vim.notify(s.text.stale_draft, vim.log.levels.WARN)
@@ -323,6 +324,9 @@ local function draft(s, title, submit, multiline, initial, completion)
     end
     local text = table.concat(api.nvim_buf_get_lines(buf, 0, -1, false), multiline and "\n" or " ")
     if initial ~= nil or text:find("%S") then
+      if refresh_mentions then
+        refresh_mentions()
+      end
       local tick = api.nvim_buf_get_changedtick(buf)
       local function unchanged()
         return api.nvim_buf_is_valid(buf) and api.nvim_buf_get_changedtick(buf) == tick
@@ -336,7 +340,7 @@ local function draft(s, title, submit, multiline, initial, completion)
   end
   map(buf, multiline and "n" or { "n", "i" }, "<CR>", accept, multiline and s.text.send or s.text.accept)
   if completion then
-    require("engawa.mentions").attach(buf, completion.messages, completion.keys, s.text)
+    refresh_mentions = require("engawa.mentions").attach(buf, completion.messages, completion.keys, s.text)
   elseif multiline then
     map(buf, "i", "<CR>", "<CR>", s.text.newline)
   end

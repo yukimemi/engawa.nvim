@@ -437,13 +437,13 @@ T["typed mention completion uses unique keys and preserves rich drafts"] = funct
     accept()
     child.type_keys(" again @dd")
     eq(words(1), { first_label })
-    accept()
+    child.type_keys("<C-n>", "<C-y>")
     child.type_keys(" @ff")
     eq(#items(1), 1)
     local unnamed_label = items()[1].word
     assert(unnamed_label:find(anonymous:sub(1, 12), 1, true))
     accept()
-    child.type_keys(" @Alice", "<C-e>", "<Esc>", "<CR>")
+    child.type_keys(" @Alice", "<C-n>", "<C-e>", "<Esc>", "<CR>")
     eq(child.api.nvim_get_current_buf(), dashboard)
     eq(child.lua_get("_G.sent[1]"), {
       text = "hello " .. first_label .. " again " .. first_label .. " " .. unnamed_label .. " @Alice",
@@ -480,8 +480,20 @@ T["typed mention completion uses unique keys and preserves rich drafts"] = funct
     end
     child.type_keys("@8")
     eq(#items(), 0)
+    -- Remove one accepted mention from the full draft, then fill its slot.
+    child.type_keys("<Esc>", "0", "d2W", "A")
+    child.type_keys("<BS>", "<BS>", "@8")
+    eq(#items(1), 1)
+    accept()
+    table.remove(expected_keys, 1)
+    expected_keys[#expected_keys + 1] = string.rep("8", 64)
     child.type_keys("<Esc>", "<CR>")
     eq(child.lua_get("_G.sent[4].rich.mentions"), expected_keys)
+
+    child.type_keys("i", "@Alice")
+    accept()
+    child.type_keys("<Esc>", "0", "D", "i", "plain text", "<Esc>", "<CR>")
+    eq(child.lua_get("_G.sent[5]"), { text = "plain text" })
 
     child.type_keys("i", "keep @ee")
     accept()
@@ -499,7 +511,7 @@ T["typed mention completion uses unique keys and preserves rich drafts"] = funct
     child.type_keys("<CR>")
     eq(child.api.nvim_get_current_buf(), draft)
     eq(child.api.nvim_buf_get_lines(draft, 0, -1, false), { "keep " .. second_label })
-    eq(child.lua_get("#_G.sent"), 4)
+    eq(child.lua_get("#_G.sent"), 5)
   end)
   child.stop()
   assert(ok, err)
