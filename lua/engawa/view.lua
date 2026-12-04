@@ -84,6 +84,9 @@ function M.build(s, t, room, has_rules, has_prefs)
   if s.error then
     put({ { "  " }, { "! " .. line(s.error), "EngawaError" } })
   end
+  if s.fetching then
+    put({ { "  " }, { "… " .. t.fetching_image, "EngawaStatus" } })
+  end
   if s.route then
     put({ { "  " }, { "… " .. t.searching:format(s.route.room), "EngawaStatus" } })
   end
@@ -109,6 +112,9 @@ function M.build(s, t, room, has_rules, has_prefs)
       put({ { "    " }, { "⊘ " .. t.room_muted, "EngawaMuted" } })
     end
     hints(t.room_keys)
+    if state.rich_messages == true then
+      hints(t.rich_keys)
+    end
     local extra = {}
     if has_prefs and room then
       vim.list_extend(extra, t.pref_key)
@@ -130,6 +136,23 @@ function M.build(s, t, room, has_rules, has_prefs)
     local self_prefix = "  │ "
     local other_prefix = string.rep(" ", vim.fn.strdisplaywidth(self_prefix))
     local prev
+    local visible = {}
+    if state.rich_messages == true then
+      for _, message in ipairs(state.messages) do
+        visible[message.id] = message
+      end
+    end
+    local function reference(id)
+      local original = visible[id]
+      if not original then
+        return t.unavailable_message
+      end
+      local snippet = vim.fn.strcharpart(line(original.text), 0, 64)
+      return line(original.author or t.anonymous)
+        .. " · #"
+        .. id:sub(1, 8)
+        .. (snippet ~= "" and " · " .. snippet or "")
+    end
     for _, message in ipairs(state.messages) do
       add("")
       if not same_sender(prev, message) then
@@ -153,6 +176,35 @@ function M.build(s, t, room, has_rules, has_prefs)
         keys[message.id .. ":author"] = #rows + 1
       end
       local body_group = message.mine and "EngawaMineMessage" or "EngawaMessage"
+      local rich = message.rich
+      if rich or message.mentioned then
+        local function detail(label, key, group)
+          local parts = message.mine and { { "  " }, { "│", "EngawaMineBar" }, { " " } } or { { other_prefix } }
+          parts[#parts + 1] = { label, group or "EngawaHint" }
+          put(parts, message, message.id .. ":" .. key)
+        end
+        if rich then
+          if rich.reply_to then
+            detail(t.reply_ref:format(reference(rich.reply_to)), "reply")
+          end
+          if rich.repost_of then
+            detail(t.repost_ref:format(reference(rich.repost_of)), "repost")
+          end
+          if rich.mentions and #rich.mentions > 0 then
+            local keys = {}
+            for _, key in ipairs(rich.mentions) do
+              keys[#keys + 1] = key:sub(1, 12)
+            end
+            detail(t.mention_ref:format(table.concat(keys, ", ")), "mentions", "EngawaMention")
+          end
+          if rich.image then
+            detail(t.image_ref:format(rich.image.mime, rich.image.size), "image")
+          end
+        end
+        if message.mentioned then
+          detail(t.mentioned_you, "mentioned", "EngawaMention")
+        end
+      end
       for i, part in ipairs(vim.split(message.text, "\n", { plain = true })) do
         local body = line(part)
         local parts

@@ -34,6 +34,47 @@ or q in Normal mode to discard it. The popup grows with the draft and
 scrolls when it reaches its height limit. Other prompts accept <Enter>
 in either mode.
 
+RICH MESSAGES                                    *engawa-rich-messages*
+
+These mappings appear in a room only when the local node supports rich
+messages. Place the cursor on a message to act on it.
+
+  r         Compose a reply to the selected message.
+  @         Mention the selected sender's posting key.
+  p         Repost the selected message with an optional comment.
+  gl        Open the HTTP(S) link under the cursor in the system browser.
+  A         Enter a local image file path, then compose an optional caption.
+  S         Save the selected message's image to a new file path.
+
+Replies and reposts refer to the original message ID in the same room.
+Previews use only visible messages. If an original is unavailable, the
+reference remains, but the original's content is not shown. A mention
+addresses a posting key, rather than a possibly ambiguous display name.
+Messages that mention your posting key have a distinct indicator.
+
+Images must be PNG, JPEG, GIF, or WebP, up to 10 MiB. Messages carry
+only image metadata. Press S to fetch an image on demand from room peers
+or the local cache. Availability depends on the room's history policy and
+whether a peer still has it; try again later if unavailable. Neovim
+displays an image placeholder; no automatic opening or saving takes place.
+The upload and save paths use private scratch prompts. Enter an unused path
+to save an image; existing files are never overwritten. Reposts and image
+messages may be sent with no text. Use the usual composer keys to send or
+discard them.
+
+日本語: リッチメッセージ対応ノードの部屋で利用できます。
+  r         選んだ発言に返信
+  @         選んだ投稿鍵にメンション
+  p         選んだ発言を再投稿（コメントは任意）
+  gl        カーソル下の HTTP(S) リンクをブラウザーで開く
+  A         ローカルの画像を添付（本文は任意）
+  S         選んだ発言の画像を新しいファイルに保存
+返信・再投稿元は現在表示できる発言のみを参照します。
+画像は PNG、JPEG、GIF、WebP（最大10 MiB）に対応します。
+発言には画像のメタデータのみが届き、S で画像を取得します。
+画像を持つピアがいない場合は、あとで再試行してください。自動保存はしません。
+保存先の既存ファイルは上書きしません。
+
 ROOM PREFERENCES                               *engawa-room-preferences*
 
 Press P on a room in either list, or inside a room. The personal settings

@@ -1,5 +1,6 @@
 local M = {}
 local i18n = require("engawa.i18n")
+local max_image_response = 16 * 1024 * 1024
 
 local function quote(value)
   return '"' .. value:gsub("\\", "\\\\"):gsub('"', '\\"'):gsub("\r", "\\r"):gsub("\n", "\\n"):gsub("\t", "\\t") .. '"'
@@ -96,20 +97,23 @@ function M.start(scope, ready, failure)
       callback(t.disconnected)
       return
     end
-    -- Both Authorization and the JSON body go through stdin, not argv or a temporary file.
-    local config = "header = " .. quote("Authorization: Bearer " .. token) .. "\n"
+    -- Keep the token and body out of argv and files. @- consumes the rest of
+    -- stdin as raw JSON instead of passing it through curl's config-line limit.
+    local config = { "header = " .. quote("Authorization: Bearer " .. token) }
+    local upload = op == "send" and data and data.rich and data.rich.image
     if data then
-      config = config
-        .. 'header = "Content-Type: application/json"\ndata-binary = '
-        .. quote(vim.json.encode(data))
-        .. "\n"
+      vim.list_extend(config, {
+        'header = "Content-Type: application/json"',
+        'data-binary = "@-"',
+        vim.json.encode(data),
+      })
     end
     local args = {
       "curl",
       "-q",
       "--silent",
       "--max-time",
-      "5",
+      op == "image" and "120" or upload and "30" or "5",
       "--noproxy",
       "*",
       "--proto",
@@ -120,6 +124,9 @@ function M.start(scope, ready, failure)
       "\\n%{http_code}",
       url .. "/api/" .. op,
     }
+    if op == "image" then
+      vim.list_extend(args, { "--max-filesize", tostring(max_image_response) })
+    end
     local process
     ok, process = pcall(
       vim.system,
@@ -130,27 +137,34 @@ function M.start(scope, ready, failure)
         if closed then
           return
         end
-        local body, status = (result.stdout or ""):match("^(.*)\n(%d%d%d)$")
-        if result.code ~= 0 or not status then
+        local stdout = result.stdout or ""
+        local status = stdout:sub(-3)
+        if op == "image" and result.code == 28 then
+          callback(t.image_timeout)
+        elseif op == "image" and (result.code == 63 or #stdout > max_image_response + 4) then
+          callback(t.bad_image)
+        elseif result.code ~= 0 or stdout:sub(-4, -4) ~= "\n" or not status:match("^%d%d%d$") then
           callback(t.no_api)
         elseif not status:match("^2") then
           local message = t.http:format(status)
-          if body ~= "" then
-            local detail = vim.trim((body:gsub("%c", " ")))
+          if #stdout > 4 then
+            local detail = vim.trim((stdout:sub(1, math.min(#stdout - 4, 1024)):gsub("%c", " ")))
             if detail ~= "" then
               message = message .. ": " .. vim.fn.strcharpart(detail, 0, 256)
             end
           end
           callback(message)
-        elseif data then
+        elseif data and op ~= "image" then
           callback(nil)
         else
-          local decoded, state = pcall(vim.json.decode, body, { luanil = { object = true } })
+          local decoded, state = pcall(vim.json.decode, stdout:sub(1, -5), { luanil = { object = true } })
           if decoded and type(state) == "table" then
-            t = i18n.get(state.language)
+            if op == "state" then
+              t = i18n.get(state.language)
+            end
             callback(nil, state)
           else
-            callback(t.bad_state)
+            callback(op == "image" and t.bad_image or t.bad_state)
           end
         end
       end)

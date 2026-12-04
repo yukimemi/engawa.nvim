@@ -78,6 +78,10 @@ Press `P` on any room in a list, or inside the room, for **Personal room setting
 | Room list, hidden list, or room | `P` | View the official name and ID, set a private alias, mute, block, or restore this room. |
 | Your own room | `R` / `D` | Rename / close the room for everyone. These owner actions are separate from `P`. |
 | Room | `i` | Open a private scratch buffer in Insert mode to compose a message. |
+| Room, cursor on a message | `r` / `@` / `p` | Compose a reply, mention the selected posting key, or repost the message with an optional comment. |
+| Room, cursor on an HTTP(S) link | `gl` | Open that link with the system browser. |
+| Room | `A` | Enter the path to a local image, then compose an optional caption. |
+| Room, cursor on an image message | `S` | Enter a new file path to save the image explicitly. Existing files are never overwritten. |
 | Message draft | `Enter` in Insert mode | Insert a line break. The composer grows with the draft and scrolls when full. |
 | Message draft | `Enter` in Normal mode | Send the message. Press `Esc` first if typing. |
 | Other prompts | `Enter` | Confirm, in Insert or Normal mode. |
@@ -89,6 +93,21 @@ Press `P` on any room in a list, or inside the room, for **Personal room setting
 | Veranda or room | `q` | Close the Engawa window. Closing its last view ends the local session. |
 
 The room list and conversation refresh automatically. You can read older lines, edit a draft, or work in another window without the plugin moving focus. The activity marker indicates recent activity, **not** a live user count. An empty room is still usable: you can join and be its first participant.
+
+Rich-message controls appear only when the local node supports them. Replies
+and reposts reference a message ID in the same room; the preview uses only
+original messages visible to you, and reports an unavailable original if
+you cannot see it. Mentions address the selected posting key (not a display
+name), and posts mentioning you have a distinct marker.
+
+You can attach PNG, JPEG, GIF, or WebP images up to 10 MiB. Messages carry
+only image metadata; choosing **S** fetches the image on demand from a
+room peer or the local node's cache. Availability follows the room's history
+policy and depends on a peer still having the image. If unavailable, try
+again later. Neovim shows a placeholder and never opens or saves images
+automatically. File paths are entered in the same private scratch prompts
+as other drafts. Sending an image or a repost does not require text.
+See `:help engawa-rich-messages`.
 
 ## Highlights
 
