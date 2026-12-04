@@ -1,7 +1,7 @@
 local api = vim.api
 local i18n = require("engawa.i18n")
 local M, current = {}, nil
-local bind, bind_rules, bind_prefs
+local bind, bind_rules, bind_prefs, bind_rich
 
 local function private_buffer()
   local buf = api.nvim_create_buf(false, true)
@@ -71,6 +71,15 @@ local function render(s)
     s.hidden = false
   end
   s.has_prefs = has_prefs
+  local has_rich = state ~= nil and state.rich_messages == true and state.room ~= nil
+  if has_rich and (not s.has_rich or t ~= s.text) then
+    bind_rich(s, t)
+  elseif not has_rich and s.has_rich then
+    for _, key in ipairs({ "r", "@", "p", "A", "S", "gl" }) do
+      pcall(api.nvim_buf_del_keymap, s.buf, "n", key)
+    end
+  end
+  s.has_rich = has_rich
   if t ~= s.text then
     s.text = t
     bind(s, t)
@@ -210,13 +219,13 @@ act = function(s, op, data, done)
     return
   end
   s.writing, s.synced, s.epoch, s.error = true, false, s.epoch + 1, nil
-  s.client.request(op, data, function(err)
+  s.client.request(op, data, function(err, result)
     if current ~= s then
       return
     end
     s.writing, s.error = false, err
     if not err and done then
-      done()
+      done(result)
     end
     render(s)
     refresh(s)
@@ -315,11 +324,14 @@ local function draft(s, title, submit, multiline, initial)
     local text = table.concat(api.nvim_buf_get_lines(buf, 0, -1, false), multiline and "\n" or " ")
     if initial ~= nil or text:find("%S") then
       local tick = api.nvim_buf_get_changedtick(buf)
+      local function unchanged()
+        return api.nvim_buf_is_valid(buf) and api.nvim_buf_get_changedtick(buf) == tick
+      end
       submit(text, function()
-        if api.nvim_buf_is_valid(buf) and api.nvim_buf_get_changedtick(buf) == tick then
+        if unchanged() then
           close_draft(buf)
         end
-      end)
+      end, unchanged)
     end
   end
   map(buf, multiline and "n" or { "n", "i" }, "<CR>", accept, multiline and s.text.send or s.text.accept)
@@ -488,6 +500,7 @@ function M.open(args, placement)
   local function failure(err)
     if current == s then
       s.synced, s.ready, s.offline, s.route = false, false, err, nil
+      s.fetching = false
       s.client = nil
       if s.timer then
         vim.fn.timer_stop(s.timer)
@@ -652,6 +665,118 @@ bind_prefs = function(s, t)
   end, t.personal)
 end
 
+local function compose(s, title, rich, allow_empty)
+  if not s.synced or not s.state.room then
+    return
+  end
+  local room = s.state.room
+  draft(s, title, function(text, accepted)
+    if s.state.room == room and (not rich or s.has_rich) then
+      act(s, "send", { text = text, rich = rich }, accepted)
+    end
+  end, true, allow_empty and "" or nil)
+end
+
+bind_rich = function(s, t)
+  local function available()
+    return s == current and s.synced and s.has_rich and not s.route and not s.writing
+  end
+  local function selected()
+    if available() then
+      return s.targets[api.nvim_win_get_cursor(0)[1]]
+    end
+  end
+  map(s.buf, "n", "r", function()
+    local target = selected()
+    if target then
+      compose(s, t.reply_title:format(line(target.item.author or t.anonymous)), { reply_to = target.item.id })
+    end
+  end, t.reply)
+  map(s.buf, "n", "@", function()
+    local target = selected()
+    local key = target and target.item.sender_key
+    if type(key) == "string" and #key == 64 and key:match("^[0-9a-f]+$") then
+      compose(s, t.mention_title:format(key:sub(1, 12)), { mentions = { key } })
+    end
+  end, t.mention)
+  map(s.buf, "n", "p", function()
+    local target = selected()
+    if target then
+      compose(s, t.repost_title:format(line(target.item.author or t.anonymous)), { repost_of = target.item.id }, true)
+    end
+  end, t.repost)
+  map(s.buf, "n", "A", function()
+    if not available() then
+      return
+    end
+    local room = s.state.room
+    draft(s, t.image_path, function(path, accepted)
+      if not available() or s.state.room ~= room then
+        return
+      end
+      local image = require("engawa.image").load(path)
+      if not image then
+        vim.notify(t.invalid_image, vim.log.levels.WARN)
+        return
+      end
+      accepted()
+      compose(s, t.image_title, { image = image }, true)
+    end, false)
+  end, t.attach_image)
+  map(s.buf, "n", "S", function()
+    local target = selected()
+    local image = target and target.item.rich and target.item.rich.image
+    if not image then
+      return
+    end
+    local room, id = s.state.room, target.item.id
+    draft(s, t.save_path, function(path, accepted, unchanged)
+      if available() and s.state.room == room and not s.fetching then
+        s.fetching, s.error = true, nil
+        render(s)
+        s.client.request("image", { id = id }, function(err, result)
+          if s ~= current then
+            return
+          end
+          s.fetching = false
+          if unchanged() and not s.stale_draft and s.state.room == room then
+            if err then
+              s.error = err
+              vim.notify(err, vim.log.levels.WARN)
+            elseif require("engawa.image").save(path, result) then
+              accepted()
+            else
+              vim.notify(t.save_failed, vim.log.levels.WARN)
+            end
+          end
+          render(s)
+        end)
+      end
+    end, false)
+  end, t.save_image)
+  map(s.buf, "n", "gl", function()
+    local target = selected()
+    if not target or not target.key:match(":%d+$") then
+      return
+    end
+    local row, col = unpack(api.nvim_win_get_cursor(0))
+    local text = s.rows[row]
+    local lower, start = text:lower(), 1
+    while true do
+      local first, last = lower:find("https?://[^%s<>\"'`]+", start)
+      if not first then
+        return
+      end
+      local url = text:sub(first, last):gsub("[.,;:!?%)%]%}]+$", "")
+      if col + 1 >= first and col + 1 < first + #url then
+        vim.ui.open(url)
+        return
+      end
+      start = last + 1
+    end
+  end, t.open_link)
+end
+
 bind = function(s, t)
   local buf = s.buf
   map(buf, "n", "q", function()
@@ -688,15 +813,7 @@ bind = function(s, t)
     end)
   end, t.create)
   map(buf, "n", "i", function()
-    if not s.synced or not s.state.room then
-      return
-    end
-    local room = s.state.room
-    draft(s, t.send_title, function(text, accepted)
-      if s.state.room == room then
-        act(s, "send", { text = text }, accepted)
-      end
-    end, true)
+    compose(s, t.send_title)
   end, t.compose)
   map(buf, "n", "b", function()
     if s.state and s.state.room then

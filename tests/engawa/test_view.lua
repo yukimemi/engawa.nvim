@@ -282,4 +282,46 @@ T["dashboard keeps message selection, targets and draft focus through refresh an
   assert(ok, err)
 end
 
+T["rich references resolve only visible originals and all metadata rows select the enclosing post"] = function()
+  local t = require("engawa.i18n").get("en")
+  local original = { id = "original-id", author = "Alice", text = "visible original\nsecond line" }
+  local rich = {
+    id = "rich",
+    author = "Bob",
+    text = "caption",
+    mentioned = true,
+    rich = {
+      reply_to = original.id,
+      repost_of = "missing-id",
+      mentions = { string.rep("a", 64) },
+      image = { mime = "image/png", size = 68 },
+    },
+  }
+  local state = { room = "r1", rich_messages = true, messages = { original, rich } }
+  local room = { id = "r1", name = "Room", history = true }
+  local view = require("engawa.view")
+  local function build()
+    return view.build({ scope = {}, state = state }, t, room, false, false)
+  end
+  local rows, targets, keys, hl = build()
+  local function check(key, needle)
+    local row = assert(keys["rich:" .. key])
+    eq(rows[row]:find(needle, 1, true) ~= nil, true)
+    eq(targets[row].item.id, "rich")
+    return row
+  end
+  check("reply", "visible original second line")
+  check("repost", t.unavailable_message)
+  check("mentions", string.rep("a", 12))
+  check("image", t.image_ref:format("image/png", 68))
+  local mention_row = check("mentioned", t.mentioned_you)
+  eq(hl[mention_row][1][3], "EngawaMention")
+
+  -- The original has been withdrawn, filtered, or dropped from retained history.
+  state.messages = { rich }
+  rows, targets, keys = build()
+  check("reply", t.unavailable_message)
+  eq(table.concat(rows, "\n"):find("visible original", 1, true), nil)
+end
+
 return T
