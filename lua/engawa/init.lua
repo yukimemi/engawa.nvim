@@ -239,7 +239,7 @@ local function fit(text, width)
   return text
 end
 
-local function draft(s, title, submit, multiline, initial)
+local function draft(s, title, submit, multiline, initial, completion)
   if current ~= s or s.route then
     return
   end
@@ -316,6 +316,7 @@ local function draft(s, title, submit, multiline, initial)
   end
   layout()
   s.stale_draft = false
+  local refresh_mentions
   local function accept()
     if s.stale_draft then
       vim.notify(s.text.stale_draft, vim.log.levels.WARN)
@@ -323,6 +324,9 @@ local function draft(s, title, submit, multiline, initial)
     end
     local text = table.concat(api.nvim_buf_get_lines(buf, 0, -1, false), multiline and "\n" or " ")
     if initial ~= nil or text:find("%S") then
+      if refresh_mentions then
+        refresh_mentions()
+      end
       local tick = api.nvim_buf_get_changedtick(buf)
       local function unchanged()
         return api.nvim_buf_is_valid(buf) and api.nvim_buf_get_changedtick(buf) == tick
@@ -335,7 +339,9 @@ local function draft(s, title, submit, multiline, initial)
     end
   end
   map(buf, multiline and "n" or { "n", "i" }, "<CR>", accept, multiline and s.text.send or s.text.accept)
-  if multiline then
+  if completion then
+    refresh_mentions = require("engawa.mentions").attach(buf, completion.messages, completion.keys, s.text)
+  elseif multiline then
     map(buf, "i", "<CR>", "<CR>", s.text.newline)
   end
   map(buf, "n", "q", function()
@@ -670,11 +676,33 @@ local function compose(s, title, rich, allow_empty)
     return
   end
   local room = s.state.room
+  local keys = rich and rich.mentions or {}
+  local completion = s.has_rich
+      and {
+        keys = keys,
+        messages = function()
+          if
+            s == current
+            and s.synced
+            and s.has_rich
+            and not s.stale_draft
+            and not s.route
+            and s.state.room == room
+          then
+            return s.state.messages
+          end
+        end,
+      }
+    or nil
   draft(s, title, function(text, accepted)
-    if s.state.room == room and (not rich or s.has_rich) then
-      act(s, "send", { text = text, rich = rich }, accepted)
+    if s.state.room == room and (not rich and #keys == 0 or s.has_rich) then
+      local metadata = rich
+      if #keys > 0 then
+        metadata = vim.tbl_extend("force", rich or {}, { mentions = keys })
+      end
+      act(s, "send", { text = text, rich = metadata }, accepted)
     end
-  end, true, allow_empty and "" or nil)
+  end, true, allow_empty and "" or nil, completion)
 end
 
 bind_rich = function(s, t)

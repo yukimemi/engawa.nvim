@@ -29,10 +29,10 @@ the first call opens at the default position; preload the plugin to avoid it.
 MESSAGE COMPOSER                                  *engawa-composer*
 
 Press i in a room to write a message. Insert-mode <Enter> inserts a line
-break. Press <Esc> then <Enter> in Normal mode to send the entire draft,
-or q in Normal mode to discard it. The popup grows with the draft and
-scrolls when it reaches its height limit. Other prompts accept <Enter>
-in either mode.
+break or confirms a selected mention. Press <Esc> then <Enter> in Normal
+mode to send the entire draft, or q to discard it. The popup grows with
+the draft and scrolls when it reaches its height limit. Other prompts
+accept <Enter> in either mode.
 
 RICH MESSAGES                                    *engawa-rich-messages*
 
@@ -51,12 +51,21 @@ Previews use only visible messages. If an original is unavailable, the
 reference remains, but the original's content is not shown. A mention
 addresses a posting key, rather than a possibly ambiguous display name.
 Messages that mention your posting key have a distinct indicator.
+In a message draft (including replies, mentions, reposts, and captions),
+type @ at the start of a line or after whitespace. The completion menu
+matches visible participants by name or posting-key prefix. Select with
+CTRL-N/CTRL-P or the mouse and confirm with <Enter> or CTRL-Y. CTRL-E
+cancels completion. Duplicate or anonymous names include key prefixes.
+Only selecting a completion adds an addressed key; up to eight distinct
+keys can be mentioned. Normal-mode @ on a post still works.
 
 Images must be PNG, JPEG, GIF, or WebP, up to 10 MiB. Messages carry
 only image metadata. Press S to fetch an image on demand from room peers
 or the local cache. Availability depends on the room's history policy and
-whether a peer still has it; try again later if unavailable. Neovim
-displays an image placeholder; no automatic opening or saving takes place.
+whether a peer still has it; try again later if unavailable. Neovim stays
+text-only, displaying a placeholder without automatic fetching or saving.
+Supporting web clients can show small thumbnails and fetch the full image
+when clicked.
 The upload and save paths use private scratch prompts. Enter an unused path
 to save an image; existing files are never overwritten. Reposts and image
 messages may be sent with no text. Use the usual composer keys to send or
@@ -70,9 +79,15 @@ discard them.
   A         ローカルの画像を添付（本文は任意）
   S         選んだ発言の画像を新しいファイルに保存
 返信・再投稿元は現在表示できる発言のみを参照します。
+本文入力中は行頭または空白の後で @ を入力すると、表示中の投稿者を
+名前や投稿鍵の先頭で補完できます。CTRL-N/CTRL-P で選び <Enter>
+または CTRL-Y で確定します。同名・匿名の候補には投稿鍵の先頭が表示
+されます。補完で選んだ投稿鍵だけがメンション先になり、最大8件です。
 画像は PNG、JPEG、GIF、WebP（最大10 MiB）に対応します。
 発言には画像のメタデータのみが届き、S で画像を取得します。
-画像を持つピアがいない場合は、あとで再試行してください。自動保存はしません。
+画像を持つピアがいない場合は、あとで再試行してください。
+対応する Web クライアントではサムネイルを表示し、クリックで原寸画像を
+取得します。Neovim はテキスト表示のみで、画像を自動取得・保存しません。
 保存先の既存ファイルは上書きしません。
 
 ROOM PREFERENCES                               *engawa-room-preferences*

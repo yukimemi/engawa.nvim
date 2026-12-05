@@ -272,6 +272,17 @@ T["the caption composer opens in Insert mode after the path is confirmed from In
     child.type_keys("q")
     eq(child.api.nvim_buf_get_lines(0, 0, -1, false), { "q" })
     eq(child.lua_get("#_G.sent"), 0)
+    child.type_keys(" @Al")
+    child.lua([[assert(vim.wait(1000, function()
+      return vim.fn.pumvisible() == 1
+    end))]])
+    child.type_keys("<C-n>", "<CR>")
+    eq(child.api.nvim_buf_get_lines(0, 0, -1, false), { "q @Alice" })
+    child.type_keys("<Esc>", "<CR>")
+    eq(child.lua_get("_G.sent[1]"), {
+      text = "q @Alice",
+      rich = { image = { mime = "image/png", data = png }, mentions = { key } },
+    })
   end)
   child.stop()
   os.remove(source)
@@ -341,6 +352,171 @@ T["discarding a delayed save draft does not write its previous path"] = function
   end)
 end
 
+T["typed mention completion uses unique keys and preserves rich drafts"] = function()
+  local child = MiniTest.new_child_neovim()
+  local first, second, anonymous = string.rep("d", 64), string.rep("e", 64), string.rep("f", 64)
+  local participants = {
+    { sender_key = key, author = "Alice", text = "source post" },
+    { sender_key = first, author = "日本", text = "earlier post" },
+    { sender_key = second, author = "日本", text = "same name" },
+    { sender_key = first, author = "日本", text = "latest post" },
+    { sender_key = anonymous, text = "unnamed post" },
+  }
+  for index = 0, 8 do
+    participants[#participants + 1] = {
+      sender_key = string.rep(tostring(index), 64),
+      author = "User " .. index,
+      text = "another post",
+    }
+  end
+  for index, message in ipairs(participants) do
+    message.id = string.format("%064x", index)
+  end
+  local ok, err = pcall(function()
+    child.restart({ "-u", "NONE" })
+    child.lua(
+      [[
+      vim.opt.runtimepath:prepend(vim.fn.getcwd())
+      vim.g.engawa_language = "en"
+      vim.notify = function() end
+      _G.sent = {}
+      _G.state = {
+        room = "a",
+        rooms = { { id = "a", name = "Room", history = true }, { id = "b", name = "Other" } },
+        rich_messages = true,
+        messages = ...,
+      }
+      require("engawa.client").start = function(_, ready)
+        vim.schedule(ready)
+        return {
+          close = function() end,
+          request = function(op, data, callback)
+            if op == "send" then
+              _G.sent[#_G.sent + 1] = vim.deepcopy(data)
+            end
+            callback(nil, op == "state" and vim.deepcopy(state) or nil)
+          end,
+        }
+      end
+      require("engawa").open()
+      assert(vim.wait(1000, function()
+        return vim.fn.search("source post", "w") > 0
+      end))
+      ]],
+      { participants }
+    )
+    local function items(count)
+      if count then
+        child.lua(
+          [[local count = ...; assert(vim.wait(1000, function()
+          return #vim.fn.complete_info({'items'}).items == count
+        end))]],
+          { count }
+        )
+      end
+      return child.lua_get("vim.fn.complete_info({'items'}).items")
+    end
+    local function words(count)
+      return vim.tbl_map(function(item)
+        return item.word
+      end, items(count))
+    end
+    local function accept()
+      child.lua([[assert(vim.wait(1000, function()
+        return vim.fn.pumvisible() == 1
+      end))]])
+      child.type_keys("<C-n>", "<CR>")
+    end
+    local dashboard = child.api.nvim_get_current_buf()
+    child.type_keys("i", "hello @")
+    eq(#items(13), 13)
+    child.type_keys("日")
+    local first_label, second_label = "@日本 (" .. first:sub(1, 12) .. ")", "@日本 (" .. second:sub(1, 12) .. ")"
+    eq(words(2), { first_label, second_label })
+    eq(child.api.nvim_buf_get_lines(0, 0, -1, false), { "hello @日" })
+    accept()
+    child.type_keys(" again @dd")
+    eq(words(1), { first_label })
+    child.type_keys("<C-n>", "<C-y>")
+    child.type_keys(" @ff")
+    eq(#items(1), 1)
+    local unnamed_label = items()[1].word
+    assert(unnamed_label:find(anonymous:sub(1, 12), 1, true))
+    accept()
+    child.type_keys(" @Alice", "<C-n>", "<C-e>", "<Esc>", "<CR>")
+    eq(child.api.nvim_get_current_buf(), dashboard)
+    eq(child.lua_get("_G.sent[1]"), {
+      text = "hello " .. first_label .. " again " .. first_label .. " " .. unnamed_label .. " @Alice",
+      rich = { mentions = { first, anonymous } },
+    })
+
+    -- The selected-post action can add more participants to its existing key.
+    child.lua([[vim.fn.search("source post", "w")]])
+    child.type_keys("@", "@ee")
+    accept()
+    child.type_keys("<Esc>", "<CR>")
+    eq(child.lua_get("_G.sent[2]"), {
+      text = second_label,
+      rich = { mentions = { key, second } },
+    })
+
+    child.lua([[vim.fn.search("source post", "w")]])
+    child.type_keys("r", "@dd")
+    accept()
+    child.type_keys("<Esc>", "<CR>")
+    eq(child.lua_get("_G.sent[3]"), {
+      text = first_label,
+      rich = { reply_to = participants[1].id, mentions = { first } },
+    })
+
+    child.type_keys("i")
+    local expected_keys = {}
+    for index = 0, 7 do
+      child.type_keys("@" .. index)
+      eq(#items(1), 1)
+      accept()
+      child.type_keys(" ")
+      expected_keys[#expected_keys + 1] = string.rep(tostring(index), 64)
+    end
+    child.type_keys("@8")
+    eq(#items(), 0)
+    -- Remove one accepted mention from the full draft, then fill its slot.
+    child.type_keys("<Esc>", "0", "d2W", "A")
+    child.type_keys("<BS>", "<BS>", "@8")
+    eq(#items(1), 1)
+    accept()
+    table.remove(expected_keys, 1)
+    expected_keys[#expected_keys + 1] = string.rep("8", 64)
+    child.type_keys("<Esc>", "<CR>")
+    eq(child.lua_get("_G.sent[4].rich.mentions"), expected_keys)
+
+    child.type_keys("i", "@Alice")
+    accept()
+    child.type_keys("<Esc>", "0", "D", "i", "plain text", "<Esc>", "<CR>")
+    eq(child.lua_get("_G.sent[5]"), { text = "plain text" })
+
+    child.type_keys("i", "keep @ee")
+    accept()
+    child.type_keys("<Esc>")
+    local draft = child.api.nvim_get_current_buf()
+    child.lua([[_G.state.room = "b"; _G.state.messages = {}]])
+    child.lua(
+      [[local dashboard = ...
+    assert(vim.wait(2500, function()
+      local text = table.concat(vim.api.nvim_buf_get_lines(dashboard, 0, -1, false), "\n")
+      return text:find("#Other", 1, true) ~= nil
+    end))]],
+      { dashboard }
+    )
+    child.type_keys("<CR>")
+    eq(child.api.nvim_get_current_buf(), draft)
+    eq(child.api.nvim_buf_get_lines(draft, 0, -1, false), { "keep " .. second_label })
+    eq(child.lua_get("#_G.sent"), 5)
+  end)
+  child.stop()
+  assert(ok, err)
+end
+
 T["older nodes keep the text composer and do not expose rich mappings"] = function()
   with_room(false, function(ctx)
     local mappings = {}
@@ -351,8 +527,8 @@ T["older nodes keep the text composer and do not expose rich mappings"] = functi
       eq(mappings[keycode], nil)
     end
     ctx.prompt("i")
-    ctx.submit("plain")
-    eq(ctx.sent, { { text = "plain" } })
+    ctx.submit("plain @Alice")
+    eq(ctx.sent, { { text = "plain @Alice" } })
   end)
 end
 

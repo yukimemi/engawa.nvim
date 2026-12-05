@@ -82,7 +82,8 @@ Press `P` on any room in a list, or inside the room, for **Personal room setting
 | Room, cursor on an HTTP(S) link | `gl` | Open that link with the system browser. |
 | Room | `A` | Enter the path to a local image, then compose an optional caption. |
 | Room, cursor on an image message | `S` | Enter a new file path to save the image explicitly. Existing files are never overwritten. |
-| Message draft | `Enter` in Insert mode | Insert a line break. The composer grows with the draft and scrolls when full. |
+| Message draft, rich-capable node | Type `@` | Search visible participants by display name or posting-key prefix. Select with `Ctrl-N` / `Ctrl-P` and confirm with `Enter` or `Ctrl-Y`. |
+| Message draft | `Enter` in Insert mode | Confirm the selected mention, or insert a line break if none is selected. The composer grows with the draft and scrolls when full. |
 | Message draft | `Enter` in Normal mode | Send the message. Press `Esc` first if typing. |
 | Other prompts | `Enter` | Confirm, in Insert or Normal mode. |
 | Draft | `Esc`, then `q` | Discard the draft. `Esc` alone switches to Normal mode for editing. |
@@ -97,16 +98,24 @@ The room list and conversation refresh automatically. You can read older lines, 
 Rich-message controls appear only when the local node supports them. Replies
 and reposts reference a message ID in the same room; the preview uses only
 original messages visible to you, and reports an unavailable original if
-you cannot see it. Mentions address the selected posting key (not a display
-name), and posts mentioning you have a distinct marker.
+you cannot see it. Mentions address a posting key (not a display
+name), and posts mentioning you have a distinct marker. In a normal,
+reply, mention, repost, or image-caption draft, type `@` at the beginning
+of a line or after a space and start typing a name or key prefix. Choose a
+completion from the popup to insert its visible label and address its actual
+posting key. Duplicate and anonymous names include key prefixes. Up to eight
+distinct keys can be addressed in one message; simply typing a name does
+not address anyone.
 
 You can attach PNG, JPEG, GIF, or WebP images up to 10 MiB. Messages carry
 only image metadata; choosing **S** fetches the image on demand from a
 room peer or the local node's cache. Availability follows the room's history
 policy and depends on a peer still having the image. If unavailable, try
-again later. Neovim shows a placeholder and never opens or saves images
-automatically. File paths are entered in the same private scratch prompts
-as other drafts. Sending an image or a repost does not require text.
+again later. Neovim stays text-only: it shows a placeholder and never fetches,
+opens, or saves images automatically. Supporting web clients can show small
+thumbnails and load the full image when clicked. File paths in Neovim are
+entered in the same private scratch prompts as other drafts. Sending an image
+or a repost does not require text.
 See `:help engawa-rich-messages`.
 
 ## Highlights
