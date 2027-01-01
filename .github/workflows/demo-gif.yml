@@ -149,7 +149,7 @@ jobs:
       - name: Open / update PR with regenerated demo GIF
         id: cpr
         if: steps.pr_auth.outputs.has_token == 'true'
-        uses: peter-evans/create-pull-request@v8.1.4
+        uses: peter-evans/create-pull-request@v8.1.5
         with:
           token: ${{ secrets.KATA_APPLY_TOKEN }}
           branch: chore/regen-demo-gif
